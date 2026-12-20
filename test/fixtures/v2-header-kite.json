@@ -1,0 +1,35 @@
+{
+  "x402Version": 2,
+  "error": "PAYMENT-SIGNATURE header is required",
+  "resource": {
+    "url": "https://seller.example/v1/weather",
+    "description": "Weather lookup",
+    "mimeType": "application/json"
+  },
+  "accepts": [
+    {
+      "scheme": "exact",
+      "network": "eip155:2368",
+      "amount": "10000000000000000",
+      "asset": "0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A",
+      "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+      "maxTimeoutSeconds": 300,
+      "extra": {
+        "name": "pieUSD",
+        "version": "1"
+      }
+    },
+    {
+      "scheme": "exact",
+      "network": "eip155:2366",
+      "amount": "10000",
+      "asset": "0x7aB6f3ed87C42eF0aDb67Ed95090f8bF5240149e",
+      "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+      "maxTimeoutSeconds": 300,
+      "extra": {
+        "name": "Bridged USDC (Kite AI)",
+        "version": "2"
+      }
+    }
+  ]
+}

@@ -14,9 +14,9 @@ network calls or real payments: given a session policy and a sequence of x402
 `402 Payment Required` challenges, it decides allow/deny, explains the decision
 with the Passport error codes and recovery hints, and keeps a ledger.
 
-> Status: **Day 1**. The x402 challenge parser and validator are implemented and
-> tested. Session policy evaluation, the ledger, the CLI and reports are planned
-> for the following days (see [Roadmap](#roadmap)).
+> Status: **Day 2**. The x402 challenge parser and the amount, asset, and network
+> normalizer are implemented and tested. Session policy evaluation, the ledger,
+> the CLI and reports are planned for the following days (see [Roadmap](#roadmap)).
 
 ## Why this relates to Kite AI
 
@@ -133,10 +133,91 @@ Validation rules:
 | `TIMEOUT_MISSING`, `TIMEOUT_INVALID`, `TIMEOUT_TOO_LARGE` | Payment window problems |
 | `EXTRA_INVALID` | `extra` is present but not an object |
 
+## Day 2: amount, asset, and network normalization
+
+`src/normalize.ts` turns an untrusted network, token id, and amount into canonical
+values the session policy engine can compare. Conversion uses `bigint` only, so
+amounts above `Number.MAX_SAFE_INTEGER` stay exact. A failure is
+`{ ok: false, code, message, issues }`.
+
+| Function | Purpose |
+| --- | --- |
+| `normalizeNetwork(value)` | Map a legacy name or CAIP-2 id to a canonical CAIP-2 id, family, and profile. |
+| `normalizeAsset(asset, network)` | Check an ERC-20 address or SPL mint and attach a known asset profile. |
+| `parseDecimalAmount(amount, decimals)` | Scale a human decimal string (or a bigint whole-token count) to atomic units. |
+| `parseAtomicAmount(amount)` | Validate a uint256 atomic amount (`bigint` or canonical integer string). |
+| `formatAtomicAmount(amount, decimals, options?)` | Format atomic units as a human decimal string. |
+| `normalizePaymentAmount(amount, options?)` | Normalize one amount, including its trimmed decimal form when decimals are known. |
+| `normalizePaymentTarget({ network, asset, amount, mode?, decimals? })` | Normalize a network, asset, and amount together. |
+
+Network rules:
+
+- Legacy names `kite`, `kite-mainnet`, `kite-testnet`, `base`, and `base-sepolia`
+  are case-insensitive and become `eip155:2366`, `eip155:2368`, `eip155:8453`,
+  and `eip155:84532`.
+- Unknown CAIP-2 ids are accepted. The namespace is lowercased and the reference
+  keeps its case, so Solana genesis hashes are unchanged.
+- An `eip155` reference must be a positive decimal chain id with no leading zeros
+  (`eip155:0`, `eip155:01`, and `eip155:02366` are rejected).
+- Empty strings, non-strings, and any whitespace are rejected.
+
+Asset rules:
+
+- EVM assets are `0x` plus 40 hex characters. Comparison and the returned `id`
+  are lowercase. The zero address is rejected.
+- Solana mints are base58 (32–44 characters) and stay case-sensitive.
+- Known tokens bring their symbol and decimals: Kite mainnet USDC.e (6), Kite
+  testnet pieUSD (18), Base USDC (6), and Base Sepolia USDC (6).
+
+Amount rules:
+
+- `decimals` is a safe integer from 0 through 77 (`MAX_TOKEN_DECIMALS`).
+  `10^77` still fits in a uint256; `10^78` does not. `UINT256_MAX` is `2^256 - 1`.
+- Integer strings and bigints are atomic units. A string with a decimal point,
+  or `mode: "decimal"`, is a human amount and needs decimals from the caller or
+  from a known asset profile. `"1"` in decimal mode on USDC is `1000000` atomic;
+  the same string in atomic mode is `1` atomic (`0.000001` USDC).
+- The default format trims insignificant trailing zeros (`1.50` → `1.5`).
+  `fixed: true` or `fractionDigits` keeps a fixed width and refuses to drop a
+  non-zero digit.
+- Rejected inputs include negatives, whitespace, scientific notation,
+  `NaN` / `Infinity`, a second decimal point, too many fractional digits,
+  non-string and non-bigint values, and amounts greater than or equal to `2^256`.
+  Zero is a valid amount.
+
+| Code | Meaning |
+| --- | --- |
+| `NETWORK_NOT_STRING`, `NETWORK_EMPTY`, `NETWORK_WHITESPACE`, `NETWORK_INVALID` | Network shape |
+| `NETWORK_CHAIN_ID_INVALID` | `eip155` reference is not a canonical positive chain id |
+| `ASSET_NOT_STRING`, `ASSET_EMPTY`, `ASSET_WHITESPACE`, `ASSET_INVALID` | Asset shape |
+| `ASSET_ZERO_ADDRESS` | EVM zero address |
+| `ASSET_UNSUPPORTED_FAMILY` | Network family has no asset format |
+| `AMOUNT_TYPE`, `AMOUNT_EMPTY`, `AMOUNT_WHITESPACE`, `AMOUNT_INVALID` | Amount shape |
+| `AMOUNT_NEGATIVE`, `AMOUNT_NOT_FINITE`, `AMOUNT_SCIENTIFIC`, `AMOUNT_MULTIPLE_DECIMALS` | Rejected amount syntax |
+| `AMOUNT_EXCESS_FRACTION` | More fractional digits than `decimals`, or a fixed format would drop a non-zero digit |
+| `AMOUNT_EXCEEDS_UINT256` | Atomic value is greater than or equal to `2^256` |
+| `DECIMALS_INVALID`, `DECIMALS_REQUIRED`, `DECIMALS_MISMATCH` | Decimals missing, out of range, or different from the asset profile |
+| `AMOUNT_MODE_INVALID`, `AMOUNT_OPTIONS_INVALID`, `TARGET_NOT_OBJECT` | Bad options or target envelope |
+
+```js
+import { normalizePaymentTarget } from "./dist/index.js";
+
+const payment = normalizePaymentTarget({
+  network: "kite-testnet",
+  asset: "0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A",
+  amount: "0.01",
+});
+
+if (payment.ok) {
+  console.log(payment.value.network.id, payment.value.asset.symbol, payment.value.amount.atomic.toString());
+  // eip155:2368 pieUSD 10000000000000000
+}
+```
+
 ## Tests
 
 ```bash
-npm test        # node:test, 73 tests
+npm test        # node:test, 182 tests
 npm run typecheck
 ```
 
@@ -146,8 +227,8 @@ documentation example addresses only.
 ## Roadmap
 
 1. **Day 1 (done):** repository scaffold, CI, x402 challenge parser and validator.
-2. Day 2: session policy model (`max_amount_per_tx`, `max_total_amount`, `ttl`, assets, `execution_constraints`) with validation.
-3. Day 3: policy engine mapping challenges to allow/deny with Passport error codes and recovery hints.
+2. **Day 2 (done):** amount, asset, and network normalization (legacy names, CAIP-2, decimals) with malformed-input tests.
+3. Day 3: session policy model and engine (`max_amount_per_tx`, `max_total_amount`, `ttl`, assets, `execution_constraints`) mapping challenges to allow/deny with Passport error codes and recovery hints.
 4. Day 4: session ledger (spend tracking, expiry, cumulative totals, idempotent replays).
 5. Day 5: CLI `simulate --policy p.json --calls calls.jsonl`.
 6. Day 6: scenario files and golden tests.

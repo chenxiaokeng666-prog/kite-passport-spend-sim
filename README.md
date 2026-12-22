@@ -14,9 +14,10 @@ network calls or real payments: given a session policy and a sequence of x402
 `402 Payment Required` challenges, it decides allow/deny, explains the decision
 with the Passport error codes and recovery hints, and keeps a ledger.
 
-> Status: **Day 2**. The x402 challenge parser and the amount, asset, and network
-> normalizer are implemented and tested. Session policy evaluation, the ledger,
-> the CLI and reports are planned for the following days (see [Roadmap](#roadmap)).
+> Status: **Day 3**. The x402 challenge parser, the amount, asset, and network
+> normalizer, and the session policy model with its Passport error-code evaluation
+> engine are implemented and tested. The ledger, the CLI and reports are planned
+> for the following days (see [Roadmap](#roadmap)).
 
 ## Why this relates to Kite AI
 
@@ -214,10 +215,110 @@ if (payment.ok) {
 }
 ```
 
+
+## Day 3: session policy model and evaluation engine
+
+`src/policy.ts` validates a session description into a `ValidatedSessionPolicy`.
+`src/evaluator.ts` checks a paid call against it and returns allow/deny with the
+Passport error codes from [Error Codes](https://docs.gokite.ai/reference/error-codes).
+
+| Function | Purpose |
+| --- | --- |
+| `validateSessionPolicy(input, options?)` | Validate and normalize limits, lifetime, status, assets, networks, and `executionConstraints`. Returns `{ ok: true, policy }` or `{ ok: false, issues }`. |
+| `parseTtlMs(ttl)` | Parse seconds (`3600`, `"3600"`) or durations (`"24h"`, `"30m"`, `"7d"`, `"3600s"`, `"1h30m"`) into milliseconds. |
+| `isSessionExpired(policy, nowMs)` | `true` when `nowMs >= policy.expiresAtMs`. |
+| `evaluateRequirement(policy, call, requirement, context?)` | Evaluate one `NormalizedRequirement`. |
+| `evaluatePaymentCall(policy, call, context?)` | Evaluate a `ParsedChallenge` (or raw `accepts[]`, a requirements list, or one requirement) on `call`. |
+| `recoveryGuidance(code)` | Structured recovery guidance for a Passport error code. |
+
+Policy rules:
+
+- Limits accept human decimal strings and numbers (`"2"`, `0.5`), scaled by
+  `decimals` (default 6), and atomic bigints. `amountMode: "atomic"` reads
+  integer strings as atomic units. Limits must be positive and
+  `maxAmountPerTx <= maxTotalAmount`; an omitted `maxTotalAmount` defaults to
+  `maxAmountPerTx`.
+- The lifetime comes from `ttl`/`ttlMs`, `expiresAtMs`, or both (they must
+  agree). `createdAtMs` defaults to `options.nowMs` or the current time.
+- `status` is `active`, `pending`, `paused`, or `revoked` (default `active`).
+- `assets` accepts known symbols (`USDC`, `USDC.e`, `pieUSD`) or token
+  addresses; `networks` accepts legacy names or CAIP-2 ids. Empty means any.
+- `executionConstraints` supports `allowedEndpoints` (an exact URL, an
+  origin such as `https://api.example.com`, a trailing `/` or `*` path prefix,
+  or delegation entries `{ method, host, path_prefix }`), `allowedHosts`
+  (exact host or `*.example.com`, which excludes the apex), `allowedPaths`
+  (prefix on segment boundaries, or exact with a trailing `$`),
+  `allowedMethods` (case-insensitive), `allowedPayTo` (EVM case-insensitive,
+  Solana exact), and `allowRedirects` (default `false`). camelCase, snake_case,
+  and the nested `execution_constraints.x402` delegation form are accepted.
+- snake_case Passport names (`max_amount_per_tx`, `payment_policy`,
+  `task.summary`) are accepted alongside camelCase.
+
+Checks run in this order:
+
+1. Session state and expiry (revoked, paused, pending, expired) → `session_forbidden`
+2. Owner match when `policy.owner` is set → `session_owner_forbidden`
+3. `call.redirected === true` without `allowRedirects` → `payment_redirect_not_allowed`
+4. Endpoint constraints: unparseable URL → `session_request_forbidden`; host, path, endpoint, or method mismatch → `session_endpoint_forbidden`
+5. Requirement validity (empty `accepts`, invalid amount) → `session_request_forbidden`
+6. Network and asset allowlists → `session_asset_forbidden`
+7. `payTo` allowlist → `payment_target_forbidden`
+8. Per-transaction limit (`amount > maxAmountPerTx`) → `session_rule_exceeded`
+9. Cumulative limit (`spent + amount > maxTotalAmount`) → `session_total_exceeded`
+
+Equality is allowed at every limit. Requirement amounts of known assets whose
+decimals differ from the policy decimals (for example pieUSD with 18 decimals)
+are rescaled into the policy's budget units, rounding any remainder up.
+`context.spentAtomic` is the amount already spent, in those budget units.
+
+For a challenge with several `accepts[]` options, options are tried in
+advertised order and the first allowed one is selected. If none is allowed, the
+denial of the option that got furthest through the checks is returned, and every
+option's rejection is listed in `optionRejections`.
+
+Every denial includes `code`, `message`, `hint`, `details.reason`, and
+`recovery` with `requiresUserConfirmation: true`, `retrySameSession: false`,
+`reauthenticate: false`, a `suggestedAction`, and `suggestedParams` such as a
+higher `max_amount_per_tx` or `max_total_amount`.
+
+```js
+import { validateSessionPolicy, evaluatePaymentCall, parseChallengeObject } from "./dist/index.js";
+import { readFileSync } from "node:fs";
+
+const created = Date.parse("2026-12-22T00:00:00Z");
+const result = validateSessionPolicy({
+  sessionId: "sess-1",
+  max_amount_per_tx: "2",
+  max_total_amount: "10",
+  ttl: "24h",
+  assets: ["USDC.e"],
+  createdAtMs: created,
+  executionConstraints: { allowedHosts: ["seller.example"], allowedMethods: ["GET"] },
+});
+if (!result.ok) throw new Error(JSON.stringify(result.issues));
+
+const challenge = parseChallengeObject(
+  JSON.parse(readFileSync("test/fixtures/v2-header-kite.json", "utf8")),
+).challenge;
+
+const decision = evaluatePaymentCall(
+  result.policy,
+  { url: "https://seller.example/v1/weather", method: "GET", challenge },
+  { nowMs: created + 60_000, spentAtomic: 0n },
+);
+
+if (decision.decision === "allow") {
+  console.log("pay", decision.selectedRequirement.networkId, "remaining", decision.remainingBudgetAtomic);
+} else {
+  console.log(decision.code, "-", decision.hint, decision.recovery.suggestedParams ?? "");
+}
+// pay eip155:2366 remaining 9990000n
+```
+
 ## Tests
 
 ```bash
-npm test        # node:test, 182 tests
+npm test        # node:test, 244 tests
 npm run typecheck
 ```
 
@@ -228,7 +329,7 @@ documentation example addresses only.
 
 1. **Day 1 (done):** repository scaffold, CI, x402 challenge parser and validator.
 2. **Day 2 (done):** amount, asset, and network normalization (legacy names, CAIP-2, decimals) with malformed-input tests.
-3. Day 3: session policy model and engine (`max_amount_per_tx`, `max_total_amount`, `ttl`, assets, `execution_constraints`) mapping challenges to allow/deny with Passport error codes and recovery hints.
+3. **Day 3 (done):** session policy model and engine (`max_amount_per_tx`, `max_total_amount`, `ttl`, assets, `execution_constraints`) mapping challenges to allow/deny with Passport error codes and recovery hints.
 4. Day 4: session ledger (spend tracking, expiry, cumulative totals, idempotent replays).
 5. Day 5: CLI `simulate --policy p.json --calls calls.jsonl`.
 6. Day 6: scenario files and golden tests.

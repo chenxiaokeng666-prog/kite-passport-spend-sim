@@ -315,10 +315,58 @@ if (decision.decision === "allow") {
 // pay eip155:2366 remaining 9990000n
 ```
 
+## Day 4: session ledger
+
+`SessionLedger` (`src/ledger.ts`) wraps one `ValidatedSessionPolicy` and keeps
+the running record of a session's paid calls:
+
+- `ledger.pay(call, { nowMs, caller, idempotencyKey })` evaluates the call with
+  the Day 3 engine using the ledger's own spent total, so `max_total_amount` is
+  enforced cumulatively across payments. It returns `outcome` (`recorded`,
+  `replayed`, or `rejected`), the evaluation `result`, `charged`, the recorded
+  `entry`, a `receipt` for allowed payments, and the current `spentAtomic` and
+  `remainingBudgetAtomic`. All amounts are exact `bigint` values in the policy's
+  budget units.
+- Limits are inclusive: a payment that brings the total to exactly
+  `max_total_amount` is allowed; one atomic unit more is denied with
+  `session_total_exceeded`. Denied calls are recorded as entries but never
+  change spend, payment counts, or per-asset totals.
+- Expiry uses the policy rule `nowMs >= expiresAtMs`: a payment 1 ms before
+  `expiresAtMs` can still be paid, and at `expiresAtMs` it is denied with
+  `session_forbidden` / `session_expired`. `ledger.isExpired(nowMs)` and
+  `ledger.sessionState(nowMs)` report the same boundary.
+- Idempotency: with an `idempotencyKey`, a recorded key is looked up first. The
+  same request (same URL, method, redirect flag, caller, and payment
+  requirements, regardless of evaluation time or JSON key order) replays the
+  original decision or receipt with `outcome: "replayed"` and is not charged
+  again, even after the session has expired. The same key with a different
+  request is `rejected` with `idempotency_conflict` and changes nothing. Keys
+  must be non-empty strings without surrounding whitespace. An invalid clock
+  (`context_invalid`) is rejected without recording or binding the key.
+- Audit reads: `spentAtomic`, `remainingBudgetAtomic`, `paymentCount`,
+  `deniedCount`, `assetTotals()` (per network/asset, in that asset's own atomic
+  units), `entries()`, and `snapshot()`. Entries store their own copy of the
+  decision, and returned entries and snapshots are deep-frozen copies.
+
+```js
+import { SessionLedger } from "./dist/index.js";
+
+const ledger = new SessionLedger(result.policy);
+const first = ledger.pay(
+  { url: "https://seller.example/v1/weather", method: "GET", challenge },
+  { nowMs: created + 60_000, idempotencyKey: "req-1" },
+);
+const retry = ledger.pay(
+  { url: "https://seller.example/v1/weather", method: "GET", challenge },
+  { nowMs: created + 61_000, idempotencyKey: "req-1" },
+);
+console.log(first.outcome, retry.outcome, ledger.spentAtomic); // recorded replayed <amount>
+```
+
 ## Tests
 
 ```bash
-npm test        # node:test, 244 tests
+npm test        # node:test, 267 tests
 npm run typecheck
 ```
 
@@ -330,7 +378,7 @@ documentation example addresses only.
 1. **Day 1 (done):** repository scaffold, CI, x402 challenge parser and validator.
 2. **Day 2 (done):** amount, asset, and network normalization (legacy names, CAIP-2, decimals) with malformed-input tests.
 3. **Day 3 (done):** session policy model and engine (`max_amount_per_tx`, `max_total_amount`, `ttl`, assets, `execution_constraints`) mapping challenges to allow/deny with Passport error codes and recovery hints.
-4. Day 4: session ledger (spend tracking, expiry, cumulative totals, idempotent replays).
+4. **Day 4 (done):** session ledger (spend tracking, expiry, cumulative totals, idempotent replays).
 5. Day 5: CLI `simulate --policy p.json --calls calls.jsonl`.
 6. Day 6: scenario files and golden tests.
 7. Day 7: settlement receipt matching against the challenge.

@@ -95,3 +95,17 @@ export {
   type RecoveryGuidance,
   type SuggestedAction,
 } from "./evaluator.ts";
+export {
+  SessionLedger,
+  type AssetTotal,
+  type LedgerEntry,
+  type LedgerOutcome,
+  type LedgerPaymentOptions,
+  type LedgerReceipt,
+  type LedgerRecorded,
+  type LedgerRejected,
+  type LedgerRejectionReason,
+  type LedgerReplayed,
+  type LedgerSessionState,
+  type LedgerSnapshot,
+} from "./ledger.ts";

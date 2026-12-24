@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "description": "Offline simulator for Kite Agent Passport spending sessions: parse and validate x402 payment challenges before a session decides to pay.",
   "type": "module",
+  "bin": {
+    "kite-passport-spend-sim": "./dist/cli.js"
+  },
   "license": "Apache-2.0",
   "author": "chenxiaokeng666-prog",
   "repository": {
@@ -21,7 +24,8 @@
   "files": [
     "dist",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "docs"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",

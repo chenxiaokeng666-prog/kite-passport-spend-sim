@@ -14,10 +14,10 @@ network calls or real payments: given a session policy and a sequence of x402
 `402 Payment Required` challenges, it decides allow/deny, explains the decision
 with the Passport error codes and recovery hints, and keeps a ledger.
 
-> Status: **Day 3**. The x402 challenge parser, the amount, asset, and network
-> normalizer, and the session policy model with its Passport error-code evaluation
-> engine are implemented and tested. The ledger, the CLI and reports are planned
-> for the following days (see [Roadmap](#roadmap)).
+> Status: **Day 5**. The x402 challenge parser, the amount, asset, and network
+> normalizer, the session policy model with its Passport error-code evaluation
+> engine, the session ledger, and the `simulate` CLI are implemented and tested.
+> Reports are planned for the following days (see [Roadmap](#roadmap)).
 
 ## Why this relates to Kite AI
 
@@ -363,6 +363,30 @@ const retry = ledger.pay(
 console.log(first.outcome, retry.outcome, ledger.spentAtomic); // recorded replayed <amount>
 ```
 
+## Day 5: CLI
+
+`simulate` replays a JSONL file of paid calls against one session policy through
+a `SessionLedger` and prints each decision. Full reference: [docs/CLI.md](docs/CLI.md).
+
+```bash
+npm run build
+node dist/cli.js simulate --policy policy.json --calls calls.jsonl        # human-readable
+node dist/cli.js simulate --policy policy.json --calls calls.jsonl --json # one JSON document
+node dist/cli.js --help
+```
+
+- Each calls line is a JSON object with the x402 challenge (`challenge` object,
+  JSON text or base64 `PAYMENT-REQUIRED` value, `paymentRequired`, or a full
+  `response`) plus optional `url`, `method`, `redirected`, `caller`, a timestamp
+  (`timestamp`, `timestampMs` or `nowMs`), `idempotencyKey`, and `recorded: false`
+  for a dry run that is evaluated but not recorded or charged.
+- Lines without a timestamp are evaluated at `--now`, or at the policy's
+  `createdAt` by default, so runs are reproducible.
+- Exit codes: `0` every call allowed, `1` at least one call denied or rejected,
+  `2` usage or input error (missing arguments, unreadable file, invalid policy,
+  malformed JSON line, unknown field). `--help` and `--version` exit `0`.
+- `package.json` declares the `kite-passport-spend-sim` bin (`dist/cli.js`).
+
 ## Tests
 
 ```bash
@@ -379,7 +403,7 @@ documentation example addresses only.
 2. **Day 2 (done):** amount, asset, and network normalization (legacy names, CAIP-2, decimals) with malformed-input tests.
 3. **Day 3 (done):** session policy model and engine (`max_amount_per_tx`, `max_total_amount`, `ttl`, assets, `execution_constraints`) mapping challenges to allow/deny with Passport error codes and recovery hints.
 4. **Day 4 (done):** session ledger (spend tracking, expiry, cumulative totals, idempotent replays).
-5. Day 5: CLI `simulate --policy p.json --calls calls.jsonl`.
+5. **Day 5 (done):** CLI `simulate --policy p.json --calls calls.jsonl` with JSON and human output, exit codes, and docs/CLI.md.
 6. Day 6: scenario files and golden tests.
 7. Day 7: settlement receipt matching against the challenge.
 8. Day 8: optional read-only Kite RPC receipt lookup (mockable), CSV/Markdown export.

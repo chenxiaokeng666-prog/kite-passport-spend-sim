@@ -16,7 +16,14 @@ import { fileURLToPath } from "node:url";
 
 import { parseChallengeObject, parseChallengeResponse } from "./challenge.ts";
 import { evaluatePaymentCall, type PaymentCall } from "./evaluator.ts";
+import { dirname, join, basename } from "node:path";
 import { SessionLedger, type LedgerOutcome } from "./ledger.ts";
+import {
+  parseScenario,
+  renderScenarioGolden,
+  runScenario,
+  ScenarioError,
+} from "./scenario.ts";
 import { formatAtomicAmount } from "./normalize.ts";
 import { validateSessionPolicy, type ValidatedSessionPolicy } from "./policy.ts";
 
@@ -34,6 +41,7 @@ export interface CliIo {
 
 const USAGE = [
   "Usage: kite-passport-spend-sim simulate --policy <policy.json> --calls <calls.jsonl> [options]",
+  "       kite-passport-spend-sim scenario <scenario.json>... [--check-golden] [--json]",
   "",
   "Simulate a Kite Agent Passport spending session offline: each JSONL line is a",
   "paid call (an x402 challenge) decided in order by the session ledger.",
@@ -455,6 +463,81 @@ function summarize(steps: readonly StepReport[], policy: ValidatedSessionPolicy)
   };
 }
 
+function goldenPathFor(scenarioPath: string, goldenDir: string | undefined): string {
+  const base = basename(scenarioPath).replace(/\.json$/i, "");
+  const dir = goldenDir ?? join(dirname(scenarioPath), "golden");
+  return join(dir, base + ".golden.json");
+}
+
+function runScenarioCommand(
+  files: readonly string[],
+  values: { "check-golden"?: boolean; "golden-dir"?: string; json?: boolean },
+  wantsJson: boolean,
+  io: CliIo,
+  fail: (message: string, json: boolean) => number,
+): number {
+  if (files.length === 0) return fail("scenario requires at least one scenario file", wantsJson);
+  const reports: unknown[] = [];
+  let mismatched = false;
+  try {
+    for (const file of files) {
+      const doc = parseScenario(readTextFile(file, "scenario"), file);
+      const result = runScenario(doc);
+      const rendered = renderScenarioGolden(result);
+      let golden: "skipped" | "match" | "mismatch" | "missing" = "skipped";
+      let goldenFile: string | undefined;
+      if (values["check-golden"]) {
+        goldenFile = goldenPathFor(file, values["golden-dir"]);
+        try {
+          const expected = readFileSync(goldenFile, "utf8");
+          golden = expected === rendered ? "match" : "mismatch";
+        } catch {
+          golden = "missing";
+        }
+        if (golden !== "match") mismatched = true;
+      }
+      if (!result.ok) mismatched = true;
+      reports.push({
+        file,
+        ok: result.ok && golden !== "mismatch" && golden !== "missing",
+        golden,
+        ...(goldenFile !== undefined ? { goldenFile } : {}),
+        result,
+      });
+      if (!wantsJson) {
+        io.stdout(
+          result.scenario +
+            ": " +
+            (result.ok ? "expectations met" : "expectation failures " + result.summary.expectationFailures) +
+            (golden === "skipped" ? "" : ", golden " + golden) +
+            "\n",
+        );
+        for (const step of result.steps) {
+          const verdict = step.decision ? step.decision.toUpperCase() : (step.outcome ?? "");
+          io.stdout(
+            "  #" +
+              step.index +
+              " " +
+              step.kind +
+              (step.action ? " " + step.action : "") +
+              " " +
+              verdict +
+              (step.code ? " " + step.code : "") +
+              (step.reason ? " (" + step.reason + ")" : "") +
+              "\n",
+          );
+        }
+      }
+    }
+  } catch (err) {
+    if (err instanceof ScenarioError || err instanceof InputError) return fail(err.message, wantsJson);
+    throw err;
+  }
+  const exitCode = mismatched ? EXIT_DENIED : EXIT_OK;
+  if (wantsJson) io.stdout(jsonText({ ok: exitCode === EXIT_OK, exitCode, scenarios: reports }));
+  return exitCode;
+}
+
 /**
  * Runs the CLI with `argv` (without node and script path) and returns the
  * exit code. Output goes to `io`, so tests can call it in-process.
@@ -480,6 +563,8 @@ export function runCli(argv: readonly string[], io: CliIo): number {
         now: { type: "string" },
         decimals: { type: "string" },
         "amount-mode": { type: "string" },
+        "check-golden": { type: "boolean" },
+        "golden-dir": { type: "string" },
         help: { type: "boolean", short: "h" },
         version: { type: "boolean", short: "V" },
       },
@@ -501,9 +586,12 @@ export function runCli(argv: readonly string[], io: CliIo): number {
     io.stderr(USAGE);
     return EXIT_USAGE;
   }
+  if (positionals[0] === "scenario") {
+    return runScenarioCommand(positionals.slice(1), values, wantsJson, io, fail);
+  }
   if (positionals.length !== 1 || positionals[0] !== "simulate") {
     return fail(
-      "expected the command 'simulate'" + (positionals.length ? ", got " + JSON.stringify(positionals.join(" ")) : ""),
+      "expected the command 'simulate' or 'scenario'" + (positionals.length ? ", got " + JSON.stringify(positionals.join(" ")) : ""),
       wantsJson,
     );
   }

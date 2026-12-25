@@ -109,3 +109,13 @@ export {
   type LedgerSessionState,
   type LedgerSnapshot,
 } from "./ledger.ts";
+export {
+  parseScenario,
+  renderScenarioGolden,
+  runScenario,
+  ScenarioError,
+  type ScenarioDocument,
+  type ScenarioExpectation,
+  type ScenarioResult,
+  type ScenarioStepResult,
+} from "./scenario.ts";

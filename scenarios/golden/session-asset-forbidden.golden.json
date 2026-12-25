@@ -1,0 +1,63 @@
+{
+  "scenario": "session_asset_forbidden",
+  "description": "A challenge that offers only a disallowed asset is denied. Recovery chooses another offered payment option that the session allows.",
+  "steps": [
+    {
+      "index": 1,
+      "kind": "call",
+      "sessionIndex": 1,
+      "sessionId": "sess-1",
+      "outcome": "recorded",
+      "charged": false,
+      "method": "GET",
+      "url": "https://api.example.com/v1/weather",
+      "nowMs": 1700000000000,
+      "spentAtomic": "0",
+      "remainingBudgetAtomic": "10000000",
+      "decision": "deny",
+      "amountAtomic": "0",
+      "code": "session_asset_forbidden",
+      "reason": "network_not_allowed",
+      "message": "network eip155:2368 is not allowed by the session",
+      "hint": "This payment uses an asset or network the session does not allow. Check this hint, do not re-authenticate, and do not retry on this session. If another offered payment option is allowed, use it; otherwise show the user the proposed session parameters, wait for explicit confirmation, then request a new session that allows this asset and network.",
+      "suggestedAction": "request_new_session",
+      "retrySameSession": false,
+      "reauthenticate": false,
+      "requiresUserConfirmation": true,
+      "suggestedParams": {
+        "networks": [
+          "eip155:2368"
+        ]
+      }
+    },
+    {
+      "index": 2,
+      "kind": "recovery",
+      "sessionIndex": 1,
+      "sessionId": "sess-1",
+      "action": "choose_other_payment_option",
+      "applied": true,
+      "outcome": "recorded",
+      "charged": true,
+      "method": "GET",
+      "url": "https://api.example.com/v1/weather",
+      "nowMs": 1700000000000,
+      "spentAtomic": "1000000",
+      "remainingBudgetAtomic": "9000000",
+      "decision": "allow",
+      "amountAtomic": "1000000"
+    }
+  ],
+  "summary": {
+    "steps": 2,
+    "calls": 2,
+    "recoveries": 1,
+    "allowed": 1,
+    "denied": 1,
+    "expectationFailures": 0,
+    "codes": [
+      "session_asset_forbidden"
+    ]
+  },
+  "ok": true
+}

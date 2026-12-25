@@ -1,0 +1,122 @@
+{
+  "name": "session_rule_exceeded",
+  "description": "A payment above max_amount_per_tx is denied. Retrying the same session stays denied. After the user confirms a new session with a higher per-transaction limit, the same payment is allowed.",
+  "policy": {
+    "sessionId": "sess-1",
+    "maxAmountPerTx": "1",
+    "maxTotalAmount": "10",
+    "ttl": "1h",
+    "createdAtMs": 1700000000000
+  },
+  "steps": [
+    {
+      "call": {
+        "url": "https://api.example.com/v1/weather",
+        "method": "GET",
+        "challenge": {
+          "x402Version": 1,
+          "accepts": [
+            {
+              "scheme": "exact",
+              "network": "base",
+              "maxAmountRequired": "2000000",
+              "resource": "https://api.example.com/v1/weather",
+              "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+              "maxTimeoutSeconds": 300,
+              "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "decision": "deny",
+        "code": "session_rule_exceeded"
+      }
+    },
+    {
+      "recovery": {
+        "action": "retry_same_session",
+        "call": {
+          "url": "https://api.example.com/v1/weather",
+          "method": "GET",
+          "challenge": {
+            "x402Version": 1,
+            "accepts": [
+              {
+                "scheme": "exact",
+                "network": "base",
+                "maxAmountRequired": "2000000",
+                "resource": "https://api.example.com/v1/weather",
+                "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+                "maxTimeoutSeconds": 300,
+                "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "decision": "deny",
+        "code": "session_rule_exceeded",
+        "applied": false
+      }
+    },
+    {
+      "recovery": {
+        "action": "request_new_session",
+        "userConfirmed": false,
+        "policy": {
+          "sessionId": "sess-2",
+          "maxAmountPerTx": "5",
+          "maxTotalAmount": "10",
+          "ttl": "1h",
+          "createdAtMs": 1700000000000
+        }
+      },
+      "expect": {
+        "applied": false,
+        "outcome": "blocked_unconfirmed"
+      }
+    },
+    {
+      "recovery": {
+        "action": "request_new_session",
+        "userConfirmed": true,
+        "policy": {
+          "sessionId": "sess-2",
+          "maxAmountPerTx": "5",
+          "maxTotalAmount": "10",
+          "ttl": "1h",
+          "createdAtMs": 1700000000000
+        }
+      },
+      "expect": {
+        "applied": true,
+        "outcome": "session_replaced"
+      }
+    },
+    {
+      "call": {
+        "url": "https://api.example.com/v1/weather",
+        "method": "GET",
+        "challenge": {
+          "x402Version": 1,
+          "accepts": [
+            {
+              "scheme": "exact",
+              "network": "base",
+              "maxAmountRequired": "2000000",
+              "resource": "https://api.example.com/v1/weather",
+              "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+              "maxTimeoutSeconds": 300,
+              "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "decision": "allow"
+      }
+    }
+  ]
+}

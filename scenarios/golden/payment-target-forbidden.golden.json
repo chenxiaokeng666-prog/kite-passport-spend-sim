@@ -1,0 +1,72 @@
+{
+  "scenario": "payment_target_forbidden",
+  "description": "A payee outside allowedPayTo is denied. A confirmed new session that allows that payee recovers the payment.",
+  "steps": [
+    {
+      "index": 1,
+      "kind": "call",
+      "sessionIndex": 1,
+      "sessionId": "sess-1",
+      "outcome": "recorded",
+      "charged": false,
+      "method": "GET",
+      "url": "https://api.example.com/v1/weather",
+      "nowMs": 1700000000000,
+      "spentAtomic": "0",
+      "remainingBudgetAtomic": "10000000",
+      "decision": "deny",
+      "amountAtomic": "0",
+      "code": "payment_target_forbidden",
+      "reason": "pay_to_not_allowed",
+      "message": "payTo 0x1111111111111111111111111111111111111111 is not an allowed payment recipient",
+      "hint": "The payment recipient (payTo) is not in the session's allowed payees. Do not retry on this session and do not re-authenticate. Verify the recipient; if it is legitimate, show the user the proposed session parameters, wait for explicit confirmation, then request a new session that allows this payee.",
+      "suggestedAction": "request_new_session",
+      "retrySameSession": false,
+      "reauthenticate": false,
+      "requiresUserConfirmation": true,
+      "suggestedParams": {
+        "allowed_pay_to": [
+          "0x1111111111111111111111111111111111111111"
+        ]
+      }
+    },
+    {
+      "index": 2,
+      "kind": "recovery",
+      "sessionIndex": 2,
+      "sessionId": "sess-payee",
+      "action": "request_new_session",
+      "applied": true,
+      "outcome": "session_replaced",
+      "spentAtomic": "0",
+      "remainingBudgetAtomic": "10000000"
+    },
+    {
+      "index": 3,
+      "kind": "call",
+      "sessionIndex": 2,
+      "sessionId": "sess-payee",
+      "outcome": "recorded",
+      "charged": true,
+      "method": "GET",
+      "url": "https://api.example.com/v1/weather",
+      "nowMs": 1700000000000,
+      "spentAtomic": "1000000",
+      "remainingBudgetAtomic": "9000000",
+      "decision": "allow",
+      "amountAtomic": "1000000"
+    }
+  ],
+  "summary": {
+    "steps": 3,
+    "calls": 2,
+    "recoveries": 1,
+    "allowed": 1,
+    "denied": 1,
+    "expectationFailures": 0,
+    "codes": [
+      "payment_target_forbidden"
+    ]
+  },
+  "ok": true
+}

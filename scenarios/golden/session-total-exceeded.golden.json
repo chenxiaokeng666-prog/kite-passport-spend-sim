@@ -1,0 +1,100 @@
+{
+  "scenario": "session_total_exceeded",
+  "description": "Cumulative spend reaches max_total_amount. A later payment that would exceed the budget is denied, and a confirmed replacement session with enough remaining budget allows it.",
+  "steps": [
+    {
+      "index": 1,
+      "kind": "call",
+      "sessionIndex": 1,
+      "sessionId": "sess-1",
+      "outcome": "recorded",
+      "charged": true,
+      "method": "GET",
+      "url": "https://api.example.com/v1/weather",
+      "nowMs": 1700000000000,
+      "spentAtomic": "1000000",
+      "remainingBudgetAtomic": "1000000",
+      "decision": "allow",
+      "amountAtomic": "1000000"
+    },
+    {
+      "index": 2,
+      "kind": "call",
+      "sessionIndex": 1,
+      "sessionId": "sess-1",
+      "outcome": "recorded",
+      "charged": true,
+      "method": "GET",
+      "url": "https://api.example.com/v1/weather",
+      "nowMs": 1700000000000,
+      "spentAtomic": "2000000",
+      "remainingBudgetAtomic": "0",
+      "decision": "allow",
+      "amountAtomic": "1000000"
+    },
+    {
+      "index": 3,
+      "kind": "call",
+      "sessionIndex": 1,
+      "sessionId": "sess-1",
+      "outcome": "recorded",
+      "charged": false,
+      "method": "GET",
+      "url": "https://api.example.com/v1/weather",
+      "nowMs": 1700000000000,
+      "spentAtomic": "2000000",
+      "remainingBudgetAtomic": "0",
+      "decision": "deny",
+      "amountAtomic": "0",
+      "code": "session_total_exceeded",
+      "reason": "total_limit_exceeded",
+      "message": "spent 2000000 + amount 1000000 exceeds max_total_amount 2000000",
+      "hint": "This payment would exceed the session's max_total_amount budget. Do not retry it on this session and do not re-authenticate. Show the user the proposed session parameters, wait for explicit confirmation, then request a new session with enough budget for the remaining work.",
+      "suggestedAction": "request_new_session",
+      "retrySameSession": false,
+      "reauthenticate": false,
+      "requiresUserConfirmation": true,
+      "suggestedParams": {
+        "max_total_amount": "3"
+      }
+    },
+    {
+      "index": 4,
+      "kind": "recovery",
+      "sessionIndex": 2,
+      "sessionId": "sess-budget",
+      "action": "request_new_session",
+      "applied": true,
+      "outcome": "session_replaced",
+      "spentAtomic": "0",
+      "remainingBudgetAtomic": "10000000"
+    },
+    {
+      "index": 5,
+      "kind": "call",
+      "sessionIndex": 2,
+      "sessionId": "sess-budget",
+      "outcome": "recorded",
+      "charged": true,
+      "method": "GET",
+      "url": "https://api.example.com/v1/weather",
+      "nowMs": 1700000000000,
+      "spentAtomic": "1000000",
+      "remainingBudgetAtomic": "9000000",
+      "decision": "allow",
+      "amountAtomic": "1000000"
+    }
+  ],
+  "summary": {
+    "steps": 5,
+    "calls": 4,
+    "recoveries": 1,
+    "allowed": 3,
+    "denied": 1,
+    "expectationFailures": 0,
+    "codes": [
+      "session_total_exceeded"
+    ]
+  },
+  "ok": true
+}

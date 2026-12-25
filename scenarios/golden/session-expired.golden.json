@@ -1,0 +1,67 @@
+{
+  "scenario": "session_forbidden_expired",
+  "description": "At expiresAt the session is expired. A confirmed new session with a later lifetime allows the payment.",
+  "steps": [
+    {
+      "index": 1,
+      "kind": "call",
+      "sessionIndex": 1,
+      "sessionId": "sess-1",
+      "outcome": "recorded",
+      "charged": false,
+      "method": "GET",
+      "url": "https://api.example.com/v1/weather",
+      "nowMs": 1700003600000,
+      "spentAtomic": "0",
+      "remainingBudgetAtomic": "10000000",
+      "decision": "deny",
+      "amountAtomic": "0",
+      "code": "session_forbidden",
+      "reason": "session_expired",
+      "message": "session expired at 1700003600000 (evaluated at 1700003600000)",
+      "hint": "The session cannot pay right now because it is not active (pending approval, paused, revoked, or expired). Check this hint and do not re-authenticate. Wait for approval if it is pending, or show the user the proposed session parameters, wait for explicit confirmation, then request a new session.",
+      "suggestedAction": "request_new_session",
+      "retrySameSession": false,
+      "reauthenticate": false,
+      "requiresUserConfirmation": true
+    },
+    {
+      "index": 2,
+      "kind": "recovery",
+      "sessionIndex": 2,
+      "sessionId": "sess-renewed",
+      "action": "request_new_session",
+      "applied": true,
+      "outcome": "session_replaced",
+      "spentAtomic": "0",
+      "remainingBudgetAtomic": "10000000"
+    },
+    {
+      "index": 3,
+      "kind": "call",
+      "sessionIndex": 2,
+      "sessionId": "sess-renewed",
+      "outcome": "recorded",
+      "charged": true,
+      "method": "GET",
+      "url": "https://api.example.com/v1/weather",
+      "nowMs": 1700003600000,
+      "spentAtomic": "1000000",
+      "remainingBudgetAtomic": "9000000",
+      "decision": "allow",
+      "amountAtomic": "1000000"
+    }
+  ],
+  "summary": {
+    "steps": 3,
+    "calls": 2,
+    "recoveries": 1,
+    "allowed": 1,
+    "denied": 1,
+    "expectationFailures": 0,
+    "codes": [
+      "session_forbidden"
+    ]
+  },
+  "ok": true
+}

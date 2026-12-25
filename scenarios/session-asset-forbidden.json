@@ -1,0 +1,69 @@
+{
+  "name": "session_asset_forbidden",
+  "description": "A challenge that offers only a disallowed asset is denied. Recovery chooses another offered payment option that the session allows.",
+  "policy": {
+    "sessionId": "sess-1",
+    "maxAmountPerTx": "2",
+    "maxTotalAmount": "10",
+    "ttl": "1h",
+    "createdAtMs": 1700000000000,
+    "assets": [
+      "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+    ],
+    "networks": [
+      "base"
+    ]
+  },
+  "steps": [
+    {
+      "call": {
+        "url": "https://api.example.com/v1/weather",
+        "challenge": {
+          "x402Version": 1,
+          "accepts": [
+            {
+              "scheme": "exact",
+              "network": "kite-testnet",
+              "maxAmountRequired": "10000000000000000",
+              "resource": "https://api.example.com/v1/weather",
+              "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+              "maxTimeoutSeconds": 300,
+              "asset": "0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "decision": "deny",
+        "code": "session_asset_forbidden"
+      }
+    },
+    {
+      "recovery": {
+        "action": "choose_other_payment_option",
+        "call": {
+          "url": "https://api.example.com/v1/weather",
+          "method": "GET",
+          "challenge": {
+            "x402Version": 1,
+            "accepts": [
+              {
+                "scheme": "exact",
+                "network": "base",
+                "maxAmountRequired": "1000000",
+                "resource": "https://api.example.com/v1/weather",
+                "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+                "maxTimeoutSeconds": 300,
+                "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "decision": "allow",
+        "applied": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "scenario": "session_request_forbidden",
+  "description": "A malformed URL is denied as session_request_forbidden. Recovery fixes the request and the corrected call is allowed.",
+  "steps": [
+    {
+      "index": 1,
+      "kind": "call",
+      "sessionIndex": 1,
+      "sessionId": "sess-1",
+      "outcome": "recorded",
+      "charged": false,
+      "method": "GET",
+      "url": "not a url",
+      "nowMs": 1700000000000,
+      "spentAtomic": "0",
+      "remainingBudgetAtomic": "10000000",
+      "decision": "deny",
+      "amountAtomic": "0",
+      "code": "session_request_forbidden",
+      "reason": "url_invalid",
+      "message": "call.url \"not a url\" is not an absolute URL",
+      "hint": "The payment request is malformed or incomplete (for example an unparseable URL, an empty accepts list, or an invalid amount). Check this hint, fix the request, and do not re-authenticate.",
+      "suggestedAction": "fix_request",
+      "retrySameSession": false,
+      "reauthenticate": false,
+      "requiresUserConfirmation": true
+    },
+    {
+      "index": 2,
+      "kind": "recovery",
+      "sessionIndex": 1,
+      "sessionId": "sess-1",
+      "action": "fix_request",
+      "applied": true,
+      "outcome": "recorded",
+      "charged": true,
+      "method": "GET",
+      "url": "https://api.example.com/v1/weather",
+      "nowMs": 1700000000000,
+      "spentAtomic": "1000000",
+      "remainingBudgetAtomic": "9000000",
+      "decision": "allow",
+      "amountAtomic": "1000000"
+    }
+  ],
+  "summary": {
+    "steps": 2,
+    "calls": 2,
+    "recoveries": 1,
+    "allowed": 1,
+    "denied": 1,
+    "expectationFailures": 0,
+    "codes": [
+      "session_request_forbidden"
+    ]
+  },
+  "ok": true
+}

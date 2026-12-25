@@ -14,9 +14,9 @@ network calls or real payments: given a session policy and a sequence of x402
 `402 Payment Required` challenges, it decides allow/deny, explains the decision
 with the Passport error codes and recovery hints, and keeps a ledger.
 
-> Status: **Day 5**. The x402 challenge parser, the amount, asset, and network
+> Status: **Day 6**. The x402 challenge parser, the amount, asset, and network
 > normalizer, the session policy model with its Passport error-code evaluation
-> engine, the session ledger, and the `simulate` CLI are implemented and tested.
+> engine, the session ledger, the `simulate` CLI, and scenario files with golden tests are implemented.
 > Reports are planned for the following days (see [Roadmap](#roadmap)).
 
 ## Why this relates to Kite AI
@@ -387,10 +387,23 @@ node dist/cli.js --help
   malformed JSON line, unknown field). `--help` and `--version` exit `0`.
 - `package.json` declares the `kite-passport-spend-sim` bin (`dist/cli.js`).
 
+## Day 6: scenario files and golden tests
+
+Scenario files under `scenarios/` cover the nine documented Passport error codes
+and the recovery flow after each denial: retrying the same session stays denied,
+a replacement session is installed only after explicit user confirmation, and
+request fixes or another payment option can recover on the same session.
+
+```bash
+node dist/cli.js scenario scenarios/*.json --check-golden
+```
+
+Golden transcripts live in `scenarios/golden/`. See [docs/SCENARIOS.md](docs/SCENARIOS.md).
+
 ## Tests
 
 ```bash
-npm test        # node:test, 267 tests
+npm test        # node:test, 310 tests
 npm run typecheck
 ```
 
@@ -404,7 +417,7 @@ documentation example addresses only.
 3. **Day 3 (done):** session policy model and engine (`max_amount_per_tx`, `max_total_amount`, `ttl`, assets, `execution_constraints`) mapping challenges to allow/deny with Passport error codes and recovery hints.
 4. **Day 4 (done):** session ledger (spend tracking, expiry, cumulative totals, idempotent replays).
 5. **Day 5 (done):** CLI `simulate --policy p.json --calls calls.jsonl` with JSON and human output, exit codes, and docs/CLI.md.
-6. Day 6: scenario files and golden tests.
+6. **Day 6 (done):** scenario files for documented error cases and recovery flows, with golden-file tests.
 7. Day 7: settlement receipt matching against the challenge.
 8. Day 8: optional read-only Kite RPC receipt lookup (mockable), CSV/Markdown export.
 9. Day 9: architecture, testing and changelog docs.

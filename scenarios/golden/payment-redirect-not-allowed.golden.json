@@ -1,0 +1,61 @@
+{
+  "scenario": "payment_redirect_not_allowed",
+  "description": "A redirected paid request is denied when redirects are not allowed. Recovery calls the final URL directly on the same session.",
+  "steps": [
+    {
+      "index": 1,
+      "kind": "call",
+      "sessionIndex": 1,
+      "sessionId": "sess-1",
+      "outcome": "recorded",
+      "charged": false,
+      "method": "GET",
+      "url": "https://api.example.com/v1/weather",
+      "nowMs": 1700000000000,
+      "spentAtomic": "0",
+      "remainingBudgetAtomic": "10000000",
+      "decision": "deny",
+      "amountAtomic": "0",
+      "code": "payment_redirect_not_allowed",
+      "reason": "redirect_not_allowed",
+      "message": "request was redirected and the session does not allow redirects",
+      "hint": "The paid request was redirected and the session does not allow redirects. Do not retry on this session and do not re-authenticate. Call the final URL directly if the session scope allows it, or show the user the proposed session parameters, wait for explicit confirmation, then request a new session that allows redirects.",
+      "suggestedAction": "request_new_session",
+      "retrySameSession": false,
+      "reauthenticate": false,
+      "requiresUserConfirmation": true,
+      "suggestedParams": {
+        "allow_redirects": true
+      }
+    },
+    {
+      "index": 2,
+      "kind": "recovery",
+      "sessionIndex": 1,
+      "sessionId": "sess-1",
+      "action": "fix_request",
+      "applied": true,
+      "outcome": "recorded",
+      "charged": true,
+      "method": "GET",
+      "url": "https://api.example.com/v1/weather",
+      "nowMs": 1700000000000,
+      "spentAtomic": "1000000",
+      "remainingBudgetAtomic": "9000000",
+      "decision": "allow",
+      "amountAtomic": "1000000"
+    }
+  ],
+  "summary": {
+    "steps": 2,
+    "calls": 2,
+    "recoveries": 1,
+    "allowed": 1,
+    "denied": 1,
+    "expectationFailures": 0,
+    "codes": [
+      "payment_redirect_not_allowed"
+    ]
+  },
+  "ok": true
+}

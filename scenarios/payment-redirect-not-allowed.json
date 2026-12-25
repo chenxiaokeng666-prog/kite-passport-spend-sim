@@ -1,0 +1,66 @@
+{
+  "name": "payment_redirect_not_allowed",
+  "description": "A redirected paid request is denied when redirects are not allowed. Recovery calls the final URL directly on the same session.",
+  "policy": {
+    "sessionId": "sess-1",
+    "maxAmountPerTx": "2",
+    "maxTotalAmount": "10",
+    "ttl": "1h",
+    "createdAtMs": 1700000000000
+  },
+  "steps": [
+    {
+      "call": {
+        "url": "https://api.example.com/v1/weather",
+        "method": "GET",
+        "challenge": {
+          "x402Version": 1,
+          "accepts": [
+            {
+              "scheme": "exact",
+              "network": "base",
+              "maxAmountRequired": "1000000",
+              "resource": "https://api.example.com/v1/weather",
+              "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+              "maxTimeoutSeconds": 300,
+              "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+            }
+          ]
+        },
+        "redirected": true
+      },
+      "expect": {
+        "decision": "deny",
+        "code": "payment_redirect_not_allowed"
+      }
+    },
+    {
+      "recovery": {
+        "action": "fix_request",
+        "call": {
+          "url": "https://api.example.com/v1/weather",
+          "method": "GET",
+          "challenge": {
+            "x402Version": 1,
+            "accepts": [
+              {
+                "scheme": "exact",
+                "network": "base",
+                "maxAmountRequired": "1000000",
+                "resource": "https://api.example.com/v1/weather",
+                "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+                "maxTimeoutSeconds": 300,
+                "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+              }
+            ]
+          },
+          "redirected": false
+        }
+      },
+      "expect": {
+        "decision": "allow",
+        "applied": true
+      }
+    }
+  ]
+}

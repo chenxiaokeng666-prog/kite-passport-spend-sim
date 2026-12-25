@@ -1,0 +1,72 @@
+{
+  "scenario": "session_endpoint_forbidden",
+  "description": "A host outside execution_constraints is denied. A confirmed new session whose allowed hosts include the endpoint recovers the call.",
+  "steps": [
+    {
+      "index": 1,
+      "kind": "call",
+      "sessionIndex": 1,
+      "sessionId": "sess-1",
+      "outcome": "recorded",
+      "charged": false,
+      "method": "GET",
+      "url": "https://api.example.com/v1/weather",
+      "nowMs": 1700000000000,
+      "spentAtomic": "0",
+      "remainingBudgetAtomic": "10000000",
+      "decision": "deny",
+      "amountAtomic": "0",
+      "code": "session_endpoint_forbidden",
+      "reason": "host_not_allowed",
+      "message": "host api.example.com is not allowed by the session",
+      "hint": "This endpoint is outside the session's execution_constraints. Do not retry it on this session and do not re-authenticate. Show the user the proposed session parameters, wait for explicit confirmation, then request a new session whose scope includes this endpoint.",
+      "suggestedAction": "request_new_session",
+      "retrySameSession": false,
+      "reauthenticate": false,
+      "requiresUserConfirmation": true,
+      "suggestedParams": {
+        "allowed_hosts": [
+          "api.example.com"
+        ]
+      }
+    },
+    {
+      "index": 2,
+      "kind": "recovery",
+      "sessionIndex": 2,
+      "sessionId": "sess-scope",
+      "action": "request_new_session",
+      "applied": true,
+      "outcome": "session_replaced",
+      "spentAtomic": "0",
+      "remainingBudgetAtomic": "10000000"
+    },
+    {
+      "index": 3,
+      "kind": "call",
+      "sessionIndex": 2,
+      "sessionId": "sess-scope",
+      "outcome": "recorded",
+      "charged": true,
+      "method": "GET",
+      "url": "https://api.example.com/v1/weather",
+      "nowMs": 1700000000000,
+      "spentAtomic": "1000000",
+      "remainingBudgetAtomic": "9000000",
+      "decision": "allow",
+      "amountAtomic": "1000000"
+    }
+  ],
+  "summary": {
+    "steps": 3,
+    "calls": 2,
+    "recoveries": 1,
+    "allowed": 1,
+    "denied": 1,
+    "expectationFailures": 0,
+    "codes": [
+      "session_endpoint_forbidden"
+    ]
+  },
+  "ok": true
+}

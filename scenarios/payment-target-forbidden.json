@@ -1,0 +1,84 @@
+{
+  "name": "payment_target_forbidden",
+  "description": "A payee outside allowedPayTo is denied. A confirmed new session that allows that payee recovers the payment.",
+  "policy": {
+    "sessionId": "sess-1",
+    "maxAmountPerTx": "2",
+    "maxTotalAmount": "10",
+    "ttl": "1h",
+    "createdAtMs": 1700000000000,
+    "executionConstraints": {
+      "allowedPayTo": [
+        "0x209693Bc6afc0C5328bA36FaF03C514EF312287C"
+      ]
+    }
+  },
+  "steps": [
+    {
+      "call": {
+        "url": "https://api.example.com/v1/weather",
+        "challenge": {
+          "x402Version": 1,
+          "accepts": [
+            {
+              "scheme": "exact",
+              "network": "base",
+              "maxAmountRequired": "1000000",
+              "resource": "https://api.example.com/v1/weather",
+              "payTo": "0x1111111111111111111111111111111111111111",
+              "maxTimeoutSeconds": 300,
+              "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "decision": "deny",
+        "code": "payment_target_forbidden"
+      }
+    },
+    {
+      "recovery": {
+        "action": "request_new_session",
+        "userConfirmed": true,
+        "policy": {
+          "sessionId": "sess-payee",
+          "maxAmountPerTx": "2",
+          "maxTotalAmount": "10",
+          "ttl": "1h",
+          "createdAtMs": 1700000000000,
+          "executionConstraints": {
+            "allowedPayTo": [
+              "0x1111111111111111111111111111111111111111"
+            ]
+          }
+        }
+      },
+      "expect": {
+        "applied": true
+      }
+    },
+    {
+      "call": {
+        "url": "https://api.example.com/v1/weather",
+        "challenge": {
+          "x402Version": 1,
+          "accepts": [
+            {
+              "scheme": "exact",
+              "network": "base",
+              "maxAmountRequired": "1000000",
+              "resource": "https://api.example.com/v1/weather",
+              "payTo": "0x1111111111111111111111111111111111111111",
+              "maxTimeoutSeconds": 300,
+              "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "decision": "allow"
+      }
+    }
+  ]
+}

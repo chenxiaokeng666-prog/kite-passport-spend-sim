@@ -282,3 +282,10 @@ With no arguments the usage text goes to stderr and the exit code is 2.
 node dist/cli.js simulate --policy policy.json --calls calls.jsonl; echo "exit=$?"
 node dist/cli.js simulate -p policy.json -c calls.jsonl --json > report.json
 ```
+
+## `verify-receipt` (day 7)
+
+`verify-receipt --challenge <file> --receipt <file>` checks a settlement
+receipt (`PAYMENT-RESPONSE` / `X-PAYMENT-RESPONSE`, base64 or JSON) against the
+challenge it pays. Exit codes: `0` verified, `1` not verified, `2` usage or
+input error. See [RECEIPTS.md](RECEIPTS.md).

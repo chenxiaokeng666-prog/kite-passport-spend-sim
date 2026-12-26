@@ -119,3 +119,22 @@ export {
   type ScenarioResult,
   type ScenarioStepResult,
 } from "./scenario.ts";
+export {
+  parseSettlementReceipt,
+  verifySettlementReceipt,
+  type FieldCheck,
+  type ReceiptChallengeInput,
+  type ReceiptChecks,
+  type ReceiptExpectation,
+  type ReceiptInput,
+  type ReceiptIssue,
+  type ReceiptIssueCode,
+  type ReceiptIssueSeverity,
+  type ReceiptParseOptions,
+  type ReceiptParseResult,
+  type ReceiptResponseInput,
+  type ReceiptSource,
+  type ReceiptVerification,
+  type SettlementReceipt,
+  type VerifyReceiptOptions,
+} from "./receipt.ts";

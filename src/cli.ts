@@ -25,6 +25,7 @@ import {
   ScenarioError,
 } from "./scenario.ts";
 import { formatAtomicAmount } from "./normalize.ts";
+import { verifySettlementReceipt, type ReceiptVerification } from "./receipt.ts";
 import { validateSessionPolicy, type ValidatedSessionPolicy } from "./policy.ts";
 
 export const VERSION = "0.1.0";
@@ -42,6 +43,7 @@ export interface CliIo {
 const USAGE = [
   "Usage: kite-passport-spend-sim simulate --policy <policy.json> --calls <calls.jsonl> [options]",
   "       kite-passport-spend-sim scenario <scenario.json>... [--check-golden] [--json]",
+  "       kite-passport-spend-sim verify-receipt --challenge <file> --receipt <file> [options]",
   "",
   "Simulate a Kite Agent Passport spending session offline: each JSONL line is a",
   "paid call (an x402 challenge) decided in order by the session ledger.",
@@ -56,6 +58,16 @@ const USAGE = [
   "      --amount-mode <m>  How integer policy limits are read: decimal | atomic",
   "  -h, --help             Show this help and exit",
   "  -V, --version          Show the version and exit",
+  "",
+  "verify-receipt options:",
+  "      --challenge <file> Challenge JSON, JSON text, or base64 PAYMENT-REQUIRED value",
+  "      --receipt <file>   Receipt JSON, base64 PAYMENT-RESPONSE value, or",
+  "                         { headers, body } response JSON",
+  "      --requirement <n>  accepts[] index of the requirement that was paid",
+  "      --require-amount   Fail when the receipt does not state the settled amount",
+  "      --require-pay-to   Fail when the receipt does not echo payTo",
+  "      --json             Print one JSON document",
+  "  verify-receipt exit codes: 0 verified, 1 not verified, 2 usage or input error",
   "",
   "Exit codes:",
   "  0  every call was allowed (recorded dry runs count as allowed)",
@@ -538,6 +550,105 @@ function runScenarioCommand(
   return exitCode;
 }
 
+/** Reads a challenge file: JSON object, JSON text, or a base64 PAYMENT-REQUIRED value. */
+function loadChallengeFile(path: string): unknown {
+  const text = stripBom(readTextFile(path, "challenge")).trim();
+  if (text === "") throw new InputError("challenge file " + JSON.stringify(path) + " is empty");
+  if (text.startsWith("{")) {
+    try {
+      return JSON.parse(text);
+    } catch {
+      throw new InputError("challenge file " + JSON.stringify(path) + " is not valid JSON");
+    }
+  }
+  const parsed = parseChallengeResponse({ status: 402, headers: { "payment-required": text } });
+  if (!parsed.challenge) {
+    throw new InputError("challenge file " + JSON.stringify(path) + " is not a challenge: " + parsed.issues.map((i) => i.code).join(", "));
+  }
+  return parsed.challenge;
+}
+
+/** Reads a receipt file: JSON object (a receipt or a { headers, body } response), or a base64 header value. */
+function loadReceiptFile(path: string): unknown {
+  const text = stripBom(readTextFile(path, "receipt")).trim();
+  if (text.startsWith("{")) {
+    try {
+      return JSON.parse(text);
+    } catch {
+      throw new InputError("receipt file " + JSON.stringify(path) + " is not valid JSON");
+    }
+  }
+  return text;
+}
+
+function renderReceiptHuman(v: ReceiptVerification): string {
+  const lines: string[] = [];
+  lines.push((v.verified ? "VERIFIED" : "NOT VERIFIED") + " settlement receipt");
+  if (v.receipt) {
+    lines.push(
+      "  receipt: success=" + v.receipt.success +
+        " network=" + v.receipt.networkId +
+        " transaction=" + (v.receipt.transaction || "(none)") +
+        " (" + v.receipt.source + ")",
+    );
+  }
+  if (v.expected) {
+    lines.push(
+      "  expected: accepts[" + v.expected.index + "] scheme=" + v.expected.scheme +
+        " network=" + v.expected.networkId +
+        " amount=" + v.expected.amountAtomic + " payTo=" + v.expected.payTo,
+    );
+  }
+  lines.push(
+    "  checks: network=" + v.checks.network + " amount=" + v.checks.amount +
+      " payTo=" + v.checks.payTo + " asset=" + v.checks.asset,
+  );
+  for (const i of v.issues) {
+    lines.push("  " + i.severity + " " + i.code + " at " + i.path + ": " + i.message);
+  }
+  return lines.join("\n") + "\n";
+}
+
+function runVerifyReceiptCommand(
+  positionals: readonly string[],
+  values: {
+    challenge?: string;
+    receipt?: string;
+    requirement?: string;
+    "require-amount"?: boolean;
+    "require-pay-to"?: boolean;
+    json?: boolean;
+  },
+  wantsJson: boolean,
+  io: CliIo,
+  fail: (message: string, json: boolean) => number,
+): number {
+  if (positionals.length !== 1) return fail("verify-receipt takes no positional arguments", wantsJson);
+  if (values.challenge === undefined) return fail("missing required option --challenge <file>", wantsJson);
+  if (values.receipt === undefined) return fail("missing required option --receipt <file>", wantsJson);
+  let requirementIndex: number | undefined;
+  if (values.requirement !== undefined) {
+    if (!/^\d+$/.test(values.requirement)) return fail("--requirement must be a non-negative integer", wantsJson);
+    requirementIndex = Number(values.requirement);
+  }
+  try {
+    const challenge = loadChallengeFile(values.challenge);
+    const receipt = loadReceiptFile(values.receipt);
+    const result = verifySettlementReceipt(receipt, challenge, {
+      ...(requirementIndex !== undefined ? { requirementIndex } : {}),
+      ...(values["require-amount"] ? { requireAmount: true } : {}),
+      ...(values["require-pay-to"] ? { requirePayTo: true } : {}),
+    });
+    const exitCode = result.verified ? EXIT_OK : EXIT_DENIED;
+    if (values.json) io.stdout(jsonText({ ok: result.verified, exitCode, ...result }));
+    else io.stdout(renderReceiptHuman(result));
+    return exitCode;
+  } catch (err) {
+    if (err instanceof InputError) return fail(err.message, wantsJson);
+    throw err;
+  }
+}
+
 /**
  * Runs the CLI with `argv` (without node and script path) and returns the
  * exit code. Output goes to `io`, so tests can call it in-process.
@@ -565,6 +676,11 @@ export function runCli(argv: readonly string[], io: CliIo): number {
         "amount-mode": { type: "string" },
         "check-golden": { type: "boolean" },
         "golden-dir": { type: "string" },
+        challenge: { type: "string" },
+        receipt: { type: "string" },
+        requirement: { type: "string" },
+        "require-amount": { type: "boolean" },
+        "require-pay-to": { type: "boolean" },
         help: { type: "boolean", short: "h" },
         version: { type: "boolean", short: "V" },
       },
@@ -586,12 +702,15 @@ export function runCli(argv: readonly string[], io: CliIo): number {
     io.stderr(USAGE);
     return EXIT_USAGE;
   }
+  if (positionals[0] === "verify-receipt") {
+    return runVerifyReceiptCommand(positionals, values, wantsJson, io, fail);
+  }
   if (positionals[0] === "scenario") {
     return runScenarioCommand(positionals.slice(1), values, wantsJson, io, fail);
   }
   if (positionals.length !== 1 || positionals[0] !== "simulate") {
     return fail(
-      "expected the command 'simulate' or 'scenario'" + (positionals.length ? ", got " + JSON.stringify(positionals.join(" ")) : ""),
+      "expected the command 'simulate', 'scenario' or 'verify-receipt'" + (positionals.length ? ", got " + JSON.stringify(positionals.join(" ")) : ""),
       wantsJson,
     );
   }

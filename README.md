@@ -14,9 +14,10 @@ network calls or real payments: given a session policy and a sequence of x402
 `402 Payment Required` challenges, it decides allow/deny, explains the decision
 with the Passport error codes and recovery hints, and keeps a ledger.
 
-> Status: **Day 6**. The x402 challenge parser, the amount, asset, and network
+> Status: **Day 7**. The x402 challenge parser, the amount, asset, and network
 > normalizer, the session policy model with its Passport error-code evaluation
-> engine, the session ledger, the `simulate` CLI, and scenario files with golden tests are implemented.
+> engine, the session ledger, the `simulate` CLI, scenario files with golden tests,
+> and settlement receipt verification are implemented.
 > Reports are planned for the following days (see [Roadmap](#roadmap)).
 
 ## Why this relates to Kite AI
@@ -400,10 +401,39 @@ node dist/cli.js scenario scenarios/*.json --check-golden
 
 Golden transcripts live in `scenarios/golden/`. See [docs/SCENARIOS.md](docs/SCENARIOS.md).
 
+## Day 7: settlement receipt verification
+
+After payment, the server returns a settlement receipt in the `PAYMENT-RESPONSE`
+(v2) or `X-PAYMENT-RESPONSE` (v1) header: base64 JSON with `success`,
+`transaction`, `network`, and optionally `payer` and `amount`.
+`verifySettlementReceipt(receipt, challenge, options)` decodes that receipt (or a
+JSON receipt body) and matches it to the challenge requirement:
+
+- **network**, after normalization, so legacy names and CAIP-2 ids compare equal;
+- **amount**, which must equal the required amount for the `exact` scheme;
+- **payTo**, when the receipt echoes it (top level or `extra`); the standard
+  receipt does not include `payTo`;
+- **asset**, when echoed, plus settlement success and a well-formed transaction.
+
+Tampered amounts, recipients, networks, assets, and corrupted encodings are
+reported with stable codes such as `AMOUNT_MISMATCH`, `PAYTO_MISMATCH` and
+`NETWORK_MISMATCH`. A receipt that omits `amount` or `payTo` reports that field
+as `absent` with a warning; `requireAmount` and `requirePayTo` turn that into a
+failure. The CLI command `verify-receipt --challenge c.json --receipt r.txt`
+exits `0` when verified, `1` when not, and `2` on usage errors.
+
+```bash
+npm run build
+node dist/cli.js verify-receipt --challenge test/fixtures/v2-header-kite.json --receipt receipt.txt
+```
+
+A verified receipt is a consistency check, not on-chain proof. Details:
+[docs/RECEIPTS.md](docs/RECEIPTS.md).
+
 ## Tests
 
 ```bash
-npm test        # node:test, 310 tests
+npm test        # node:test, 347 tests
 npm run typecheck
 ```
 
@@ -418,7 +448,7 @@ documentation example addresses only.
 4. **Day 4 (done):** session ledger (spend tracking, expiry, cumulative totals, idempotent replays).
 5. **Day 5 (done):** CLI `simulate --policy p.json --calls calls.jsonl` with JSON and human output, exit codes, and docs/CLI.md.
 6. **Day 6 (done):** scenario files for documented error cases and recovery flows, with golden-file tests.
-7. Day 7: settlement receipt matching against the challenge.
+7. **Day 7 (done):** settlement receipt verification (PAYMENT-RESPONSE / X-PAYMENT-RESPONSE) matched to the challenge by network, amount, and payTo, with tamper tests.
 8. Day 8: optional read-only Kite RPC receipt lookup (mockable), CSV/Markdown export.
 9. Day 9: architecture, testing and changelog docs.
 10. Day 10: fuzz/edge cases, packaging, v0.1.0.

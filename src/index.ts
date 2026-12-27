@@ -138,3 +138,27 @@ export {
   type SettlementReceipt,
   type VerifyReceiptOptions,
 } from "./receipt.ts";
+
+export {
+  checkSettlementOnChain,
+  defaultKiteRpcUrl,
+  ERC20_TRANSFER_TOPIC,
+  KITE_MAINNET_RPC_URL,
+  KITE_TESTNET_RPC_URL,
+  type OnchainCheckOptions,
+  type OnchainCheckResult,
+  type OnchainExpectation,
+  type OnchainIssue,
+  type OnchainStatus,
+  type RpcTransport,
+} from "./onchain.ts";
+export {
+  csvEscape,
+  exportReport,
+  markdownEscape,
+  renderCsv,
+  renderMarkdown,
+  reportRows,
+  type ReportFormat,
+  type ReportRow,
+} from "./report-export.ts";

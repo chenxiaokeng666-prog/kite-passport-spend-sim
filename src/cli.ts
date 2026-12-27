@@ -10,7 +10,7 @@
  * See docs/CLI.md for the input formats, output formats and exit codes.
  */
 
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 
@@ -25,7 +25,9 @@ import {
   ScenarioError,
 } from "./scenario.ts";
 import { formatAtomicAmount } from "./normalize.ts";
-import { verifySettlementReceipt, type ReceiptVerification } from "./receipt.ts";
+import { parseSettlementReceipt, verifySettlementReceipt, type ReceiptVerification } from "./receipt.ts";
+import { checkSettlementOnChain, type OnchainCheckResult } from "./onchain.ts";
+import { exportReport, type ReportFormat } from "./report-export.ts";
 import { validateSessionPolicy, type ValidatedSessionPolicy } from "./policy.ts";
 
 export const VERSION = "0.1.0";
@@ -44,6 +46,8 @@ const USAGE = [
   "Usage: kite-passport-spend-sim simulate --policy <policy.json> --calls <calls.jsonl> [options]",
   "       kite-passport-spend-sim scenario <scenario.json>... [--check-golden] [--json]",
   "       kite-passport-spend-sim verify-receipt --challenge <file> --receipt <file> [options]",
+  "       kite-passport-spend-sim check-settlement --receipt <file> [--rpc-url <url>|--rpc-response <file>] [options]",
+  "       kite-passport-spend-sim export-report --input <file> --format csv|markdown [--output <file>]",
   "",
   "Simulate a Kite Agent Passport spending session offline: each JSONL line is a",
   "paid call (an x402 challenge) decided in order by the session ledger.",
@@ -68,6 +72,22 @@ const USAGE = [
   "      --require-pay-to   Fail when the receipt does not echo payTo",
   "      --json             Print one JSON document",
   "  verify-receipt exit codes: 0 verified, 1 not verified, 2 usage or input error",
+  "",
+  "check-settlement options (optional, read-only Kite RPC; never signs or sends):",
+  "      --receipt <file>       Settlement receipt used for the transaction and network",
+  "      --challenge <file>     Optional challenge; expected asset, payTo and amount come from it",
+  "      --tx <hash>            Transaction hash when no receipt file is given",
+  "      --network <id>         Kite network when no receipt file is given",
+  "      --rpc-url <url>        JSON-RPC URL for a live read-only lookup",
+  "      --rpc-response <file>  Mock JSON-RPC responses keyed by method (no network)",
+  "      --json                 Print one JSON document",
+  "  Without --rpc-url or --rpc-response the check is skipped.",
+  "  check-settlement exit codes: 0 confirmed or skipped, 1 mismatch/not found/failed/malformed, 2 usage or input error",
+  "",
+  "export-report options:",
+  "      --input <file>         JSON from simulate, verify-receipt, or check-settlement",
+  "      --format <fmt>         csv or markdown",
+  "      --output <file>        Write the export to a file instead of stdout",
   "",
   "Exit codes:",
   "  0  every call was allowed (recorded dry runs count as allowed)",
@@ -649,11 +669,186 @@ function runVerifyReceiptCommand(
   }
 }
 
+
+function renderOnchainHuman(result: OnchainCheckResult): string {
+  const lines = [
+    "OPTIONAL READ-ONLY Kite RPC settlement check: " + result.status,
+    "  readOnly=true optional=true",
+  ];
+  if (result.networkId) lines.push("  network=" + result.networkId);
+  if (result.transaction) lines.push("  transaction=" + result.transaction);
+  if (result.rpcUrl) lines.push("  rpcUrl=" + result.rpcUrl);
+  if (result.chainId) lines.push("  chainId=" + result.chainId);
+  if (result.receiptStatus) lines.push("  receiptStatus=" + result.receiptStatus);
+  if (result.transferMatched !== undefined) lines.push("  transferMatched=" + String(result.transferMatched));
+  for (const item of result.issues) lines.push("  " + item.code + ": " + item.message);
+  return lines.join("\n") + "\n";
+}
+
+async function runCheckSettlementCommand(
+  positionals: readonly string[],
+  values: {
+    challenge?: string;
+    receipt?: string;
+    tx?: string;
+    network?: string;
+    "rpc-url"?: string;
+    "rpc-response"?: string;
+    json?: boolean;
+  },
+  wantsJson: boolean,
+  io: CliIo,
+  fail: (message: string, json: boolean) => number,
+): Promise<number> {
+  if (positionals.length !== 1) return fail("check-settlement takes no positional arguments", wantsJson);
+  if (values.receipt === undefined && (values.tx === undefined || values.network === undefined)) {
+    return fail("check-settlement requires --receipt <file>, or both --tx <hash> and --network <id>", wantsJson);
+  }
+  if (values["rpc-url"] !== undefined && values["rpc-response"] !== undefined) {
+    return fail("use only one of --rpc-url and --rpc-response", wantsJson);
+  }
+  try {
+    let transaction = values.tx;
+    let network = values.network;
+    let asset: string | undefined;
+    let payTo: string | undefined;
+    let amountAtomic: string | undefined;
+
+    if (values.receipt !== undefined) {
+      const parsed = parseSettlementReceipt(loadReceiptFile(values.receipt));
+      if (!parsed.ok) {
+        const result: OnchainCheckResult = {
+          readOnly: true,
+          optional: true,
+          status: "malformed",
+          confirmed: false,
+          issues: parsed.issues.map((item) => ({ code: item.code, message: item.message })),
+        };
+        if (values.json) io.stdout(jsonText({ ok: false, exitCode: EXIT_DENIED, ...result }));
+        else io.stdout(renderOnchainHuman(result));
+        return EXIT_DENIED;
+      }
+      transaction = parsed.receipt.transaction;
+      network = parsed.receipt.networkId || parsed.receipt.network;
+      asset = parsed.receipt.asset;
+      payTo = parsed.receipt.payTo;
+      amountAtomic = parsed.receipt.amountAtomic !== undefined ? parsed.receipt.amountAtomic.toString() : parsed.receipt.amount;
+    }
+
+    if (values.challenge !== undefined) {
+      if (values.receipt === undefined) return fail("--challenge requires --receipt", wantsJson);
+      const verification = verifySettlementReceipt(loadReceiptFile(values.receipt), loadChallengeFile(values.challenge));
+      if (verification.expected) {
+        network = verification.expected.networkId;
+        asset = verification.expected.asset;
+        payTo = verification.expected.payTo;
+        amountAtomic = verification.expected.amountAtomic.toString();
+      }
+      if (!verification.verified) {
+        const result: OnchainCheckResult = {
+          readOnly: true,
+          optional: true,
+          status: "mismatch",
+          confirmed: false,
+          ...(network ? { networkId: network } : {}),
+          ...(transaction ? { transaction } : {}),
+          issues: [
+            { code: "RECEIPT_NOT_VERIFIED", message: "receipt does not match the challenge; on-chain check was not started" },
+            ...verification.issues.map((item) => ({ code: item.code, message: item.message })),
+          ],
+        };
+        if (values.json) io.stdout(jsonText({ ok: false, exitCode: EXIT_DENIED, ...result }));
+        else io.stdout(renderOnchainHuman(result));
+        return EXIT_DENIED;
+      }
+    }
+
+    if (!transaction || !network) return fail("settlement transaction or network is missing", wantsJson);
+
+    let rpcResponses: Record<string, unknown> | undefined;
+    if (values["rpc-response"] !== undefined) {
+      const text = stripBom(readTextFile(values["rpc-response"], "rpc-response")).trim();
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        throw new InputError("rpc-response file " + JSON.stringify(values["rpc-response"]) + " is not valid JSON");
+      }
+      if (!isRecord(parsed)) throw new InputError("rpc-response file must be a JSON object keyed by RPC method");
+      rpcResponses = parsed;
+    }
+
+    const result = await checkSettlementOnChain(
+      {
+        transaction,
+        network,
+        ...(asset !== undefined ? { asset } : {}),
+        ...(payTo !== undefined ? { payTo } : {}),
+        ...(amountAtomic !== undefined ? { amountAtomic } : {}),
+      },
+      {
+        ...(values["rpc-url"] !== undefined ? { rpcUrl: values["rpc-url"] } : {}),
+        ...(rpcResponses !== undefined ? { rpcResponses } : {}),
+      },
+    );
+    const exitCode = result.status === "confirmed" || result.status === "skipped" ? EXIT_OK : EXIT_DENIED;
+    if (values.json) io.stdout(jsonText({ ok: exitCode === EXIT_OK, exitCode, ...result }));
+    else io.stdout(renderOnchainHuman(result));
+    return exitCode;
+  } catch (err) {
+    if (err instanceof InputError) return fail(err.message, wantsJson);
+    throw err;
+  }
+}
+
+function runExportReportCommand(
+  positionals: readonly string[],
+  values: { input?: string; format?: string; output?: string; json?: boolean },
+  wantsJson: boolean,
+  fail: (message: string, json: boolean) => number,
+  io: CliIo,
+): number {
+  if (positionals.length !== 1) return fail("export-report takes no positional arguments", wantsJson);
+  if (values.input === undefined) return fail("missing required option --input <file>", wantsJson);
+  if (values.format !== "csv" && values.format !== "markdown") {
+    return fail("--format must be csv or markdown", wantsJson);
+  }
+  try {
+    const text = stripBom(readTextFile(values.input, "input")).trim();
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      throw new InputError("input file " + JSON.stringify(values.input) + " is not valid JSON");
+    }
+    let rendered: string;
+    try {
+      rendered = exportReport(parsed, values.format as ReportFormat);
+    } catch (err) {
+      throw new InputError((err as Error).message);
+    }
+    if (values.output !== undefined) {
+      try {
+        writeFileSync(values.output, rendered);
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code;
+        throw new InputError("cannot write output file " + JSON.stringify(values.output) + (code ? " (" + code + ")" : ""));
+      }
+    } else {
+      io.stdout(rendered);
+    }
+    return EXIT_OK;
+  } catch (err) {
+    if (err instanceof InputError) return fail(err.message, wantsJson);
+    throw err;
+  }
+}
+
 /**
  * Runs the CLI with `argv` (without node and script path) and returns the
  * exit code. Output goes to `io`, so tests can call it in-process.
  */
-export function runCli(argv: readonly string[], io: CliIo): number {
+export async function runCli(argv: readonly string[], io: CliIo): Promise<number> {
   const fail = (message: string, json: boolean): number => {
     if (json) io.stdout(jsonText({ ok: false, error: message, exitCode: EXIT_USAGE }));
     else io.stderr("error: " + message + "\n");
@@ -681,6 +876,13 @@ export function runCli(argv: readonly string[], io: CliIo): number {
         requirement: { type: "string" },
         "require-amount": { type: "boolean" },
         "require-pay-to": { type: "boolean" },
+        tx: { type: "string" },
+        network: { type: "string" },
+        "rpc-url": { type: "string" },
+        "rpc-response": { type: "string" },
+        input: { type: "string" },
+        format: { type: "string" },
+        output: { type: "string" },
         help: { type: "boolean", short: "h" },
         version: { type: "boolean", short: "V" },
       },
@@ -705,12 +907,18 @@ export function runCli(argv: readonly string[], io: CliIo): number {
   if (positionals[0] === "verify-receipt") {
     return runVerifyReceiptCommand(positionals, values, wantsJson, io, fail);
   }
+  if (positionals[0] === "check-settlement") {
+    return runCheckSettlementCommand(positionals, values, wantsJson, io, fail);
+  }
+  if (positionals[0] === "export-report") {
+    return runExportReportCommand(positionals, values, wantsJson, fail, io);
+  }
   if (positionals[0] === "scenario") {
     return runScenarioCommand(positionals.slice(1), values, wantsJson, io, fail);
   }
   if (positionals.length !== 1 || positionals[0] !== "simulate") {
     return fail(
-      "expected the command 'simulate', 'scenario' or 'verify-receipt'" + (positionals.length ? ", got " + JSON.stringify(positionals.join(" ")) : ""),
+      "expected the command 'simulate', 'scenario', 'verify-receipt', 'check-settlement' or 'export-report'" + (positionals.length ? ", got " + JSON.stringify(positionals.join(" ")) : ""),
       wantsJson,
     );
   }
@@ -782,8 +990,10 @@ function isMain(): boolean {
 }
 
 if (isMain()) {
-  process.exitCode = runCli(process.argv.slice(2), {
+  void runCli(process.argv.slice(2), {
     stdout: (t) => process.stdout.write(t),
     stderr: (t) => process.stderr.write(t),
+  }).then((code) => {
+    process.exitCode = code;
   });
 }

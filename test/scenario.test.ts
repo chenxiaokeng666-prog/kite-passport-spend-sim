@@ -65,10 +65,10 @@ describe("scenario files and golden transcripts", () => {
     assert.throws(() => runScenario(doc), /recovery requires a preceding denial/);
   });
 
-  test("CLI scenario --check-golden exits 0 when goldens match", () => {
+  test("CLI scenario --check-golden exits 0 when goldens match", async () => {
     let out = "";
     const files = scenarioFiles().map((f) => join(scenarioDir, f));
-    const code = runCli(["scenario", ...files, "--check-golden"], {
+    const code = await runCli(["scenario", ...files, "--check-golden"], {
       stdout: (t) => {
         out += t;
       },
@@ -80,9 +80,9 @@ describe("scenario files and golden transcripts", () => {
     assert.match(out, /golden match/);
   });
 
-  test("CLI scenario without files is a usage error", () => {
+  test("CLI scenario without files is a usage error", async () => {
     let err = "";
-    const code = runCli(["scenario"], {
+    const code = await runCli(["scenario"], {
       stdout: () => {},
       stderr: (t) => {
         err += t;

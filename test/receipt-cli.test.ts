@@ -27,10 +27,10 @@ function file(name: string, content: string): string {
   return p;
 }
 
-function run(args: string[]): { code: number; out: string; err: string } {
+async function run(args: string[]): Promise<{ code: number; out: string; err: string }> {
   let out = "";
   let err = "";
-  const code = runCli(args, { stdout: (t) => (out += t), stderr: (t) => (err += t) });
+  const code = await runCli(args, { stdout: (t) => (out += t), stderr: (t) => (err += t) });
   return { code, out, err };
 }
 
@@ -42,26 +42,26 @@ const goodReceipt = () => ({
   payTo: kite.accepts[0].payTo,
 });
 
-describe("CLI verify-receipt", () => {
-  test("--help mentions verify-receipt", () => {
-    const r = run(["--help"]);
+describe("CLI verify-receipt", async () => {
+  test("--help mentions verify-receipt", async () => {
+    const r = await run(["--help"]);
     assert.equal(r.code, EXIT_OK);
     assert.match(r.out, /verify-receipt --challenge/);
   });
 
-  test("verifies a matching base64 receipt and exits 0", () => {
+  test("verifies a matching base64 receipt and exits 0", async () => {
     const c = file("challenge.json", JSON.stringify(kite));
     const r = file("receipt.txt", b64(goodReceipt()) + "\n");
-    const res = run(["verify-receipt", "--challenge", c, "--receipt", r]);
+    const res = await run(["verify-receipt", "--challenge", c, "--receipt", r]);
     assert.equal(res.code, EXIT_OK, res.out + res.err);
     assert.match(res.out, /^VERIFIED settlement receipt/);
     assert.match(res.out, /checks: network=match amount=match payTo=match asset=absent/);
   });
 
-  test("accepts a base64 challenge file and a { headers } receipt response", () => {
+  test("accepts a base64 challenge file and a { headers } receipt response", async () => {
     const c = file("challenge.b64", b64(kite));
     const r = file("receipt.json", JSON.stringify({ headers: { "PAYMENT-RESPONSE": b64(goodReceipt()) }, body: { data: 1 } }));
-    const res = run(["verify-receipt", "--challenge", c, "--receipt", r, "--json"]);
+    const res = await run(["verify-receipt", "--challenge", c, "--receipt", r, "--json"]);
     assert.equal(res.code, EXIT_OK, res.out + res.err);
     const json = JSON.parse(res.out);
     assert.equal(json.ok, true);
@@ -70,54 +70,54 @@ describe("CLI verify-receipt", () => {
     assert.equal(json.expected.amountAtomic, kite.accepts[0].amount);
   });
 
-  test("a tampered amount exits 1 and names the mismatch", () => {
+  test("a tampered amount exits 1 and names the mismatch", async () => {
     const c = file("challenge.json", JSON.stringify(kite));
     const r = file("receipt.json", JSON.stringify({ ...goodReceipt(), amount: "1" }));
-    const res = run(["verify-receipt", "--challenge", c, "--receipt", r]);
+    const res = await run(["verify-receipt", "--challenge", c, "--receipt", r]);
     assert.equal(res.code, EXIT_DENIED);
     assert.match(res.out, /^NOT VERIFIED/);
     assert.match(res.out, /error AMOUNT_MISMATCH/);
   });
 
-  test("--requirement selects the paid option", () => {
+  test("--requirement selects the paid option", async () => {
     const c = file("challenge.json", JSON.stringify(kite));
     const r = file("receipt.json", JSON.stringify(goodReceipt()));
-    assert.equal(run(["verify-receipt", "--challenge", c, "--receipt", r, "--requirement", "0"]).code, EXIT_OK);
-    const other = run(["verify-receipt", "--challenge", c, "--receipt", r, "--requirement", "1", "--json"]);
+    assert.equal((await run(["verify-receipt", "--challenge", c, "--receipt", r, "--requirement", "0"])).code, EXIT_OK);
+    const other = await run(["verify-receipt", "--challenge", c, "--receipt", r, "--requirement", "1", "--json"]);
     assert.equal(other.code, EXIT_DENIED);
     assert.ok(JSON.parse(other.out).issues.some((i: { code: string }) => i.code === "NETWORK_MISMATCH"));
   });
 
-  test("--require-amount and --require-pay-to fail a standard receipt that omits them", () => {
+  test("--require-amount and --require-pay-to fail a standard receipt that omits them", async () => {
     const c = file("challenge.json", JSON.stringify(kite));
     const { amount, payTo, ...standard } = goodReceipt();
     const r = file("receipt.json", JSON.stringify(standard));
-    const relaxed = run(["verify-receipt", "--challenge", c, "--receipt", r]);
+    const relaxed = await run(["verify-receipt", "--challenge", c, "--receipt", r]);
     assert.equal(relaxed.code, EXIT_OK);
     assert.match(relaxed.out, /warning AMOUNT_ABSENT/);
-    assert.equal(run(["verify-receipt", "--challenge", c, "--receipt", r, "--require-amount"]).code, EXIT_DENIED);
-    assert.equal(run(["verify-receipt", "--challenge", c, "--receipt", r, "--require-pay-to"]).code, EXIT_DENIED);
+    assert.equal((await run(["verify-receipt", "--challenge", c, "--receipt", r, "--require-amount"])).code, EXIT_DENIED);
+    assert.equal((await run(["verify-receipt", "--challenge", c, "--receipt", r, "--require-pay-to"])).code, EXIT_DENIED);
   });
 
-  test("usage and input errors exit 2", () => {
+  test("usage and input errors exit 2", async () => {
     const c = file("challenge.json", JSON.stringify(kite));
     const r = file("receipt.json", JSON.stringify(goodReceipt()));
-    assert.equal(run(["verify-receipt"]).code, EXIT_USAGE);
-    assert.equal(run(["verify-receipt", "--challenge", c]).code, EXIT_USAGE);
-    assert.equal(run(["verify-receipt", "--challenge", c, "--receipt", r, "extra"]).code, EXIT_USAGE);
-    assert.equal(run(["verify-receipt", "--challenge", c, "--receipt", r, "--requirement", "x"]).code, EXIT_USAGE);
-    const missing = run(["verify-receipt", "--challenge", join(dir, "nope.json"), "--receipt", r]);
+    assert.equal((await run(["verify-receipt"])).code, EXIT_USAGE);
+    assert.equal((await run(["verify-receipt", "--challenge", c])).code, EXIT_USAGE);
+    assert.equal((await run(["verify-receipt", "--challenge", c, "--receipt", r, "extra"])).code, EXIT_USAGE);
+    assert.equal((await run(["verify-receipt", "--challenge", c, "--receipt", r, "--requirement", "x"])).code, EXIT_USAGE);
+    const missing = await run(["verify-receipt", "--challenge", join(dir, "nope.json"), "--receipt", r]);
     assert.equal(missing.code, EXIT_USAGE);
     assert.match(missing.err, /cannot read challenge file/);
-    const badJson = run(["verify-receipt", "--challenge", file("bad.json", "{oops"), "--receipt", r, "--json"]);
+    const badJson = await run(["verify-receipt", "--challenge", file("bad.json", "{oops"), "--receipt", r, "--json"]);
     assert.equal(badJson.code, EXIT_USAGE);
     assert.equal(JSON.parse(badJson.out).exitCode, EXIT_USAGE);
   });
 
-  test("a malformed receipt is not verified (exit 1), not a usage error", () => {
+  test("a malformed receipt is not verified (exit 1), not a usage error", async () => {
     const c = file("challenge.json", JSON.stringify(kite));
     const r = file("receipt.txt", "%%%not-base64%%%");
-    const res = run(["verify-receipt", "--challenge", c, "--receipt", r, "--json"]);
+    const res = await run(["verify-receipt", "--challenge", c, "--receipt", r, "--json"]);
     assert.equal(res.code, EXIT_DENIED);
     assert.ok(JSON.parse(res.out).issues.some((i: { code: string }) => i.code === "RECEIPT_INVALID_BASE64"));
   });

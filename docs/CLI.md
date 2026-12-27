@@ -289,3 +289,33 @@ node dist/cli.js simulate -p policy.json -c calls.jsonl --json > report.json
 receipt (`PAYMENT-RESPONSE` / `X-PAYMENT-RESPONSE`, base64 or JSON) against the
 challenge it pays. Exit codes: `0` verified, `1` not verified, `2` usage or
 input error. See [RECEIPTS.md](RECEIPTS.md).
+
+## `check-settlement` (day 8)
+
+Optional, read-only lookup of a settlement transaction through a Kite JSON-RPC.
+It never signs or sends a transaction and never needs a private key.
+
+```text
+check-settlement --receipt <file> [--challenge <file>] [--rpc-url <url>|--rpc-response <file>] [--json]
+check-settlement --tx <hash> --network <id> [--rpc-url <url>|--rpc-response <file>] [--json]
+```
+
+Without `--rpc-url` or `--rpc-response`, the check is skipped and the command
+exits 0. `--rpc-response` is a mock JSON object keyed by RPC method, so tests
+do not use the live network. The RPC URL is configurable. Documented endpoints
+are listed in [ONCHAIN.md](ONCHAIN.md).
+
+Exit codes: `0` confirmed or skipped, `1` mismatch, not found, failed,
+malformed, unsupported network, or RPC error, `2` usage or input error.
+
+## `export-report` (day 8)
+
+```text
+export-report --input <file> --format csv|markdown [--output <file>]
+```
+
+Writes CSV or Markdown for JSON produced by `simulate --json`,
+`verify-receipt --json`, `check-settlement --json`, or `scenario --json`.
+CSV quotes fields that contain commas, quotes, or newlines. Markdown escapes
+pipes and line breaks. See [ONCHAIN.md](ONCHAIN.md).
+

@@ -10,15 +10,16 @@ backend refuses it with a documented code such as `session_rule_exceeded`,
 `session_total_exceeded`, `session_endpoint_forbidden` or `session_asset_forbidden`.
 
 This project reproduces that decision process locally, without a wallet, keys,
-network calls or real payments: given a session policy and a sequence of x402
+or real payments. Simulation itself makes no network calls. An optional
+read-only settlement lookup can query a Kite RPC when the caller asks for it: given a session policy and a sequence of x402
 `402 Payment Required` challenges, it decides allow/deny, explains the decision
 with the Passport error codes and recovery hints, and keeps a ledger.
 
-> Status: **Day 7**. The x402 challenge parser, the amount, asset, and network
+> Status: **Day 8**. The x402 challenge parser, the amount, asset, and network
 > normalizer, the session policy model with its Passport error-code evaluation
 > engine, the session ledger, the `simulate` CLI, scenario files with golden tests,
-> and settlement receipt verification are implemented.
-> Reports are planned for the following days (see [Roadmap](#roadmap)).
+> settlement receipt verification, an optional read-only Kite RPC settlement
+> check, and CSV/Markdown report export are implemented.
 
 ## Why this relates to Kite AI
 
@@ -430,10 +431,35 @@ node dist/cli.js verify-receipt --challenge test/fixtures/v2-header-kite.json --
 A verified receipt is a consistency check, not on-chain proof. Details:
 [docs/RECEIPTS.md](docs/RECEIPTS.md).
 
+## Day 8: optional read-only on-chain check and report export
+
+`checkSettlementOnChain` optionally looks up a settlement transaction with
+`eth_chainId` and `eth_getTransactionReceipt`. It is read-only: it never signs
+or sends a transaction and never needs a private key. If no RPC URL and no mock
+are supplied, the result is `skipped`. Tests inject a transport or a mock
+response file, so they do not depend on the live network.
+
+The RPC URL is configurable with `--rpc-url`. Documented Kite endpoints, from
+[Network Information](https://docs.gokite.ai/kite-chain/1-getting-started/network-information),
+are `https://rpc-testnet.gokite.ai/` for testnet (`eip155:2368`, chain id 2368)
+and `https://rpc.gokite.ai/` for mainnet (`eip155:2366`, chain id 2366). The CLI
+does not call them unless `--rpc-url` is given.
+
+`export-report --input <file> --format csv|markdown` turns `simulate`,
+`verify-receipt`, `check-settlement`, or `scenario` JSON into CSV or Markdown.
+
+```bash
+npm run build
+node dist/cli.js check-settlement --receipt receipt.json --rpc-response mock-rpc.json
+node dist/cli.js export-report --input sim.json --format csv
+```
+
+Details: [docs/ONCHAIN.md](docs/ONCHAIN.md).
+
 ## Tests
 
 ```bash
-npm test        # node:test, 347 tests
+npm test        # node:test
 npm run typecheck
 ```
 
@@ -449,7 +475,7 @@ documentation example addresses only.
 5. **Day 5 (done):** CLI `simulate --policy p.json --calls calls.jsonl` with JSON and human output, exit codes, and docs/CLI.md.
 6. **Day 6 (done):** scenario files for documented error cases and recovery flows, with golden-file tests.
 7. **Day 7 (done):** settlement receipt verification (PAYMENT-RESPONSE / X-PAYMENT-RESPONSE) matched to the challenge by network, amount, and payTo, with tamper tests.
-8. Day 8: optional read-only Kite RPC receipt lookup (mockable), CSV/Markdown export.
+8. **Day 8 (done):** optional read-only Kite RPC settlement check (mockable), CSV/Markdown export.
 9. Day 9: architecture, testing and changelog docs.
 10. Day 10: fuzz/edge cases, packaging, v0.1.0.
 

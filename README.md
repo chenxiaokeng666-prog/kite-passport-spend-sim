@@ -15,11 +15,11 @@ read-only settlement lookup can query a Kite RPC when the caller asks for it: gi
 `402 Payment Required` challenges, it decides allow/deny, explains the decision
 with the Passport error codes and recovery hints, and keeps a ledger.
 
-> Status: **Day 8**. The x402 challenge parser, the amount, asset, and network
+> Status: **Day 9**. The x402 challenge parser, the amount, asset, and network
 > normalizer, the session policy model with its Passport error-code evaluation
 > engine, the session ledger, the `simulate` CLI, scenario files with golden tests,
 > settlement receipt verification, an optional read-only Kite RPC settlement
-> check, and CSV/Markdown report export are implemented.
+> check, CSV/Markdown report export, and the Day 9 architecture, testing, and changelog docs are implemented.
 
 ## Why this relates to Kite AI
 
@@ -42,8 +42,28 @@ with the Passport error codes and recovery hints, and keeps a ledger.
   (one of the KiteAI incentive repositories). Known assets are annotated with
   symbol and decimals so later budget checks can compare amounts correctly.
 
+- **Kite RPC, used only when asked.** The optional read-only settlement check
+  uses the endpoints listed in
+  [Network Information](https://docs.gokite.ai/kite-chain/1-getting-started/network-information):
+  `https://rpc.gokite.ai/` for mainnet (`eip155:2366`) and
+  `https://rpc-testnet.gokite.ai/` for testnet (`eip155:2368`). The CLI does not
+  call them unless `--rpc-url` is given. See [docs/ONCHAIN.md](docs/ONCHAIN.md).
+- **Passport error codes.** Denials use the codes documented at
+  [Error Codes](https://docs.gokite.ai/reference/error-codes):
+  `session_rule_exceeded`, `session_total_exceeded`,
+  `session_endpoint_forbidden`, `session_asset_forbidden`,
+  `session_forbidden`, `session_owner_forbidden`, `payment_target_forbidden`,
+  `payment_redirect_not_allowed`, and `session_request_forbidden`.
+
 Everything here is offline analysis of challenge data. A parsed challenge is a
 price quote from a server, not proof that any payment was authorized or settled.
+
+Further documentation:
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): modules and data flow.
+- [docs/TESTING.md](docs/TESTING.md): how to run tests, suites, fixtures, and golden scenarios.
+- [CHANGELOG.md](CHANGELOG.md): day-by-day changes.
+- [.env.example](.env.example): the CLI reads no environment variables; optional RPC access uses flags.
 
 ## Install and run
 
@@ -476,7 +496,7 @@ documentation example addresses only.
 6. **Day 6 (done):** scenario files for documented error cases and recovery flows, with golden-file tests.
 7. **Day 7 (done):** settlement receipt verification (PAYMENT-RESPONSE / X-PAYMENT-RESPONSE) matched to the challenge by network, amount, and payTo, with tamper tests.
 8. **Day 8 (done):** optional read-only Kite RPC settlement check (mockable), CSV/Markdown export.
-9. Day 9: architecture, testing and changelog docs.
+9. **Day 9 (done):** architecture, testing and changelog docs.
 10. Day 10: fuzz/edge cases, packaging, v0.1.0.
 
 ## License

@@ -2,6 +2,22 @@
 
 Dates are Beijing dates (Asia/Shanghai) of each day's commit.
 
+## Day 10 — 2026-12-29
+
+- `parseChallengeResponse()` returns `CHALLENGE_NOT_OBJECT` for a null or
+  non-object response instead of throwing, and treats an explicit `null`
+  options value as the default options.
+- `decodeBase64Strict()` returns `undefined` for a non-string instead of
+  throwing.
+- `parseScenario()` throws `ScenarioError` for non-string input instead of a
+  `TypeError`.
+- Added deterministic property tests for decimal amount round-trips and
+  malformed-input edges.
+- `npm pack` rebuilds `dist` through `prepack`, and the tarball includes
+  `CHANGELOG.md`. A packaging test installs the tarball and runs the
+  `kite-passport-spend-sim` binary.
+- README status and roadmap mark v0.1.0.
+
 ## Day 9 — 2026-12-28
 
 - Added `docs/ARCHITECTURE.md` for the challenge parser, normalization, policy,

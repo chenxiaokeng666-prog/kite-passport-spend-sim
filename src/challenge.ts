@@ -174,6 +174,8 @@ function positiveInt(value: number | undefined, fallback: number): number {
 
 /** Decodes strict canonical base64 (standard alphabet, correct padding). */
 export function decodeBase64Strict(text: string): Uint8Array | undefined {
+  // Untyped callers can pass null or another non-string; that is not base64.
+  if (typeof text !== "string") return undefined;
   if (text.length === 0 || text.length % 4 !== 0 || !BASE64.test(text))
     return undefined;
   const bytes = Buffer.from(text, "base64");
@@ -223,6 +225,23 @@ export function parseChallengeResponse(
   input: ChallengeResponseInput,
   options: ParseOptions = {},
 ): ChallengeResult {
+  if (input === null || typeof input !== "object" || Array.isArray(input)) {
+    return {
+      ok: false,
+      issues: [
+        issue(
+          "CHALLENGE_NOT_OBJECT",
+          "response",
+          "Challenge response must be an object",
+        ),
+      ],
+    };
+  }
+  // A default parameter only replaces undefined. An explicit null used to
+  // throw when the parser read options.maxBytes.
+  if (options === null || typeof options !== "object" || Array.isArray(options)) {
+    options = {};
+  }
   if (input.status !== 402) {
     return {
       ok: false,

@@ -285,6 +285,9 @@ function parseExpect(value: unknown, where: string): ScenarioExpectation | undef
 }
 
 export function parseScenario(text: string, source = "scenario"): ScenarioDocument {
+  if (typeof text !== "string") {
+    throw new ScenarioError(source + " must be a JSON string");
+  }
   let raw: unknown;
   const stripped = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
   try {

@@ -15,11 +15,12 @@ read-only settlement lookup can query a Kite RPC when the caller asks for it: gi
 `402 Payment Required` challenges, it decides allow/deny, explains the decision
 with the Passport error codes and recovery hints, and keeps a ledger.
 
-> Status: **Day 9**. The x402 challenge parser, the amount, asset, and network
+> Status: **Day 10 / v0.1.0**. The x402 challenge parser, the amount, asset, and network
 > normalizer, the session policy model with its Passport error-code evaluation
 > engine, the session ledger, the `simulate` CLI, scenario files with golden tests,
 > settlement receipt verification, an optional read-only Kite RPC settlement
-> check, CSV/Markdown report export, and the Day 9 architecture, testing, and changelog docs are implemented.
+> check, CSV/Markdown report export, the Day 9 architecture, testing, and changelog docs,
+> and the Day 10 malformed-input fixes, property tests, and package checks are implemented.
 
 ## Why this relates to Kite AI
 
@@ -75,6 +76,12 @@ cd kite-passport-spend-sim
 npm ci
 npm run check   # typecheck + tests + build
 ```
+
+The package metadata exposes the `kite-passport-spend-sim` binary and the
+library entry at `dist/index.js`. `npm pack` runs the build first, and the
+packed tarball includes `dist`, the README, the license, `docs/`, and
+`CHANGELOG.md`. This repository does not claim that v0.1.0 has been published
+to the npm registry; the GitHub release is the v0.1.0 source snapshot.
 
 Use it as a library after `npm run build`:
 
@@ -497,7 +504,7 @@ documentation example addresses only.
 7. **Day 7 (done):** settlement receipt verification (PAYMENT-RESPONSE / X-PAYMENT-RESPONSE) matched to the challenge by network, amount, and payTo, with tamper tests.
 8. **Day 8 (done):** optional read-only Kite RPC settlement check (mockable), CSV/Markdown export.
 9. **Day 9 (done):** architecture, testing and changelog docs.
-10. Day 10: fuzz/edge cases, packaging, v0.1.0.
+10. **Day 10 (done):** malformed-input edge cases, deterministic property tests, npm pack/bin checks, and the v0.1.0 release snapshot.
 
 ## License
 

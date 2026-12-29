@@ -25,13 +25,15 @@
     "dist",
     "README.md",
     "LICENSE",
-    "docs"
+    "docs",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "tsc -p tsconfig.build.json",
     "test": "node --test \"test/**/*.test.ts\"",
-    "check": "npm run typecheck && npm test && npm run build"
+    "check": "npm run typecheck && npm test && npm run build",
+    "prepack": "npm run build"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

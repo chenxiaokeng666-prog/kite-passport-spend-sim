@@ -35,6 +35,8 @@ Node 24 (`.github/workflows/ci.yml`).
 | `test/day8-cli.test.ts` | `check-settlement` and `export-report` CLI behavior. |
 | `test/report-export.test.ts` | CSV and Markdown rendering and escaping. |
 | `test/docs-consistency.test.ts` | Documentation stays aligned with CLI help, public exports, Passport error codes, documented commands, and the RPC flags. These tests call the CLI and library. |
+| `test/property-edges.test.ts` | Deterministic property checks for decimal amount round-trips, plus malformed challenge, base64, and scenario inputs that must not throw a raw TypeError. |
+| `test/packaging.test.ts` | `npm pack` contents, installed `kite-passport-spend-sim` binary, `--version`, and the public library entry. |
 
 ## Fixtures
 
@@ -89,6 +91,8 @@ Covered files:
 - On-chain checks that are skipped without an RPC source, and mocked RPC
   responses that do not use the live network.
 - CLI exit codes `0`, `1`, and `2`.
+- Null or non-object challenge responses, explicit `null` parse options, non-string base64, and non-string scenario text.
+- Decimal formatting round-trips for generated atomic amounts.
 
 ## Network
 
